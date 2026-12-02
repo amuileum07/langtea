@@ -1,0 +1,480 @@
+"""Sans-IO local web router and standard-library HTTP server for LangTea Studio."""
+
+from __future__ import annotations
+
+import base64
+import json
+import mimetypes
+import webbrowser
+from dataclasses import dataclass, field
+from datetime import date as dt_date
+from http import HTTPStatus
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from typing import Any
+from urllib.parse import parse_qs, urlparse
+
+from src.audio import load_wav_bytes
+from src.config import AppConfig
+from src.engines import (
+    EngineMode,
+    create_chunk_engine,
+    create_speech_engine,
+    inspect_runtime_capabilities,
+)
+from src.exporter import (
+    compute_study_stats,
+    export_anki_file,
+    render_anki_tsv,
+    save_correction_bundle,
+    update_readme_stats,
+)
+from src.guard import (
+    audit_git_staged,
+    audit_public_directory,
+    validate_chunk_document,
+)
+from src.ingest import ingest_source
+from src.parser import render_chunk_markdown
+from src.repository import GuardViolationError, StudyRepository
+from src.schemas import (
+    VALID_TRANSCRIPT_KINDS,
+    ChunkDocument,
+    ChunkItem,
+    TranscriptDocument,
+    TranscriptKind,
+)
+
+STATIC_DIR = Path(__file__).resolve().parent / "static"
+MAX_BODY_BYTES = 32 * 1024 * 1024  # 32 MB max for local WAV uploads
+
+
+@dataclass(slots=True)
+class HttpResponse:
+    """Transport-independent HTTP response."""
+
+    status: int
+    body: bytes
+    content_type: str
+    headers: dict[str, str] = field(default_factory=dict)
+
+    @classmethod
+    def json(cls, status: int, payload: dict[str, Any]) -> HttpResponse:
+        return cls(
+            status=status,
+            body=json.dumps(payload, ensure_ascii=False).encode("utf-8"),
+            content_type="application/json; charset=utf-8",
+            headers={"Cache-Control": "no-store"},
+        )
+
+
+def _parse_doc_payload(payload: dict[str, Any]) -> ChunkDocument:
+    raw_chunks = payload.get("chunks") or []
+    chunks = [ChunkItem.from_dict(item) for item in raw_chunks if isinstance(item, dict)]
+    raw_tags = payload.get("tags") or []
+    if isinstance(raw_tags, str):
+        tags = [t.strip() for t in raw_tags.split(",") if t.strip()]
+    else:
+        tags = [str(t).strip() for t in raw_tags if str(t).strip()]
+
+    return ChunkDocument(
+        date=str(payload.get("date") or dt_date.today().isoformat()).strip(),
+        week=max(1, int(payload.get("week") or 1)),
+        topic=str(payload.get("topic") or "Study Session").strip(),
+        tags=tags,
+        chunks=chunks,
+    )
+
+
+class StudioApp:
+    """Pure Python request router for LangTea Web Studio."""
+
+    def __init__(self, config: AppConfig) -> None:
+        self.config = config
+        self.repo = StudyRepository(config.paths)
+
+    def dispatch(self, method: str, raw_url: str, body_bytes: bytes = b"") -> HttpResponse:
+        parsed = urlparse(raw_url)
+        route = parsed.path
+        query = parse_qs(parsed.query)
+
+        try:
+            if method == "GET":
+                return self._handle_get(route, query)
+            if method == "DELETE":
+                return self._handle_delete(route, query)
+            if method == "POST":
+                payload = self._decode_json(body_bytes)
+                return self._handle_post(route, payload)
+            return HttpResponse.json(HTTPStatus.METHOD_NOT_ALLOWED, {"error": "Unsupported method"})
+        except FileNotFoundError as exc:
+            return HttpResponse.json(HTTPStatus.NOT_FOUND, {"error": str(exc)})
+        except GuardViolationError as exc:
+            return HttpResponse.json(
+                HTTPStatus.UNPROCESSABLE_ENTITY,
+                {"error": str(exc), "guard_report": exc.report.to_dict()},
+            )
+        except Exception as exc:
+            return HttpResponse.json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
+
+    @staticmethod
+    def _decode_json(body_bytes: bytes) -> dict[str, Any]:
+        if not body_bytes:
+            return {}
+        if len(body_bytes) > MAX_BODY_BYTES:
+            raise ValueError("Payload exceeds maximum allowed size.")
+        parsed = json.loads(body_bytes.decode("utf-8"))
+        if not isinstance(parsed, dict):
+            raise ValueError("JSON body must be an object.")
+        return parsed
+
+    def _serve_static(self, route: str) -> HttpResponse:
+        rel = "index.html" if route in ("", "/") else route.lstrip("/")
+        candidate = (STATIC_DIR / rel).resolve()
+        if STATIC_DIR not in candidate.parents and candidate != STATIC_DIR / "index.html":
+            return HttpResponse.json(HTTPStatus.NOT_FOUND, {"error": "Not found"})
+        if not candidate.is_file():
+            return HttpResponse.json(HTTPStatus.NOT_FOUND, {"error": "Asset not found"})
+
+        mime, _ = mimetypes.guess_type(str(candidate))
+        ctype = mime or "application/octet-stream"
+        if ctype.startswith(("text/", "application/javascript", "application/json")):
+            ctype = f"{ctype}; charset=utf-8"
+        return HttpResponse(
+            status=HTTPStatus.OK,
+            body=candidate.read_bytes(),
+            content_type=ctype,
+            headers={"Cache-Control": "no-cache"},
+        )
+
+    def _handle_get(self, route: str, query: dict[str, list[str]]) -> HttpResponse:
+        if route == "/api/status":
+            docs = [doc for _, doc in self.repo.load_chunk_documents()]
+            guard_audit = audit_public_directory(
+                self.config.paths.study_dir,
+                self.config.paths.blocklist_path,
+            )
+            return HttpResponse.json(
+                HTTPStatus.OK,
+                {
+                    "capabilities": inspect_runtime_capabilities(self.config),
+                    "stats": compute_study_stats(docs),
+                    "guard_passed": guard_audit.passed,
+                    "guard_errors": guard_audit.error_count,
+                    "today": dt_date.today().isoformat(),
+                },
+            )
+
+        if route == "/api/decks":
+            week_param = query.get("week", [""])[0]
+            week = int(week_param) if week_param else None
+            entries = []
+            study_root = self.config.paths.study_dir.resolve()
+            for path, doc in self.repo.load_chunk_documents(week=week):
+                rel_path = path.resolve().relative_to(study_root).as_posix()
+                entries.append(
+                    {
+                        "rel_path": rel_path,
+                        "date": doc.date,
+                        "week": doc.week,
+                        "topic": doc.topic,
+                        "tags": doc.tags,
+                        "chunk_count": len(doc.chunks),
+                        "guard_verified": doc.guard_verified,
+                    }
+                )
+            return HttpResponse.json(HTTPStatus.OK, {"items": entries})
+
+        if route == "/api/decks/item":
+            rel_path = query.get("path", [""])[0]
+            path, doc = self.repo.load_single_chunk_document(rel_path)
+            study_root = self.config.paths.study_dir.resolve()
+            return HttpResponse.json(
+                HTTPStatus.OK,
+                {
+                    "rel_path": path.resolve().relative_to(study_root).as_posix(),
+                    "doc": doc.to_dict(),
+                    "markdown": render_chunk_markdown(doc),
+                },
+            )
+
+        if route == "/api/transcripts":
+            date_filter = query.get("date", [""])[0] or None
+            items = [
+                {"filename": path.name, **tr.to_dict()}
+                for path, tr in self.repo.load_transcripts(date=date_filter)
+            ]
+            return HttpResponse.json(
+                HTTPStatus.OK,
+                {"visibility": "private (git-ignored)", "items": items},
+            )
+
+        if route == "/api/export/anki":
+            week_param = query.get("week", [""])[0]
+            week = int(week_param) if week_param else None
+            docs = [doc for _, doc in self.repo.load_chunk_documents(week=week)]
+            export_anki_file(docs, self.config.paths.exports_dir, week=week)
+            deck_name = f"LangTea::Week{week:02d}" if week is not None else "LangTea"
+            tsv_text, _ = render_anki_tsv(docs, deck_name=deck_name)
+            fname = f"anki_week{week:02d}.tsv" if week is not None else "anki_all.tsv"
+            return HttpResponse(
+                status=HTTPStatus.OK,
+                body=tsv_text.encode("utf-8"),
+                content_type="text/tab-separated-values; charset=utf-8",
+                headers={"Content-Disposition": f'attachment; filename="{fname}"'},
+            )
+
+        if route == "/api/guard/audit":
+            pub_report = audit_public_directory(
+                self.config.paths.study_dir,
+                self.config.paths.blocklist_path,
+            )
+            pub_report.merge(
+                audit_git_staged(self.config.paths.root, self.config.paths.blocklist_path)
+            )
+            return HttpResponse.json(
+                HTTPStatus.OK,
+                {
+                    "report": pub_report.to_dict(),
+                    "blocklist_raw": self.repo.read_blocklist_raw(),
+                    "blocklist_count": len(self.repo.blocklist()),
+                },
+            )
+
+        if not route.startswith("/api/"):
+            return self._serve_static(route)
+
+        return HttpResponse.json(HTTPStatus.NOT_FOUND, {"error": f"Unknown endpoint: {route}"})
+
+    def _handle_delete(self, route: str, query: dict[str, list[str]]) -> HttpResponse:
+        if route == "/api/decks/item":
+            rel_path = query.get("path", [""])[0]
+            self.repo.delete_chunk_document(rel_path)
+            all_docs = [doc for _, doc in self.repo.load_chunk_documents()]
+            update_readme_stats(self.config.paths.readme_path, all_docs)
+            return HttpResponse.json(HTTPStatus.OK, {"deleted": rel_path})
+        return HttpResponse.json(HTTPStatus.NOT_FOUND, {"error": "Unknown DELETE endpoint"})
+
+    def _handle_post(self, route: str, body: dict[str, Any]) -> HttpResponse:
+        if route == "/api/extract/preview":
+            raw_source = str(body.get("source") or "").strip()
+            count = max(1, min(10, int(body.get("count") or 5)))
+            week = max(1, int(body.get("week") or 1))
+            date_str = str(body.get("date") or dt_date.today().isoformat()).strip()
+            engine_mode: EngineMode = str(body.get("engine") or "auto")  # type: ignore[assignment]
+
+            clean_text, inferred_topic = ingest_source(raw_source, self.config.paths.raw_input_dir)
+            topic = str(body.get("topic") or "").strip() or inferred_topic
+            raw_tags = body.get("tags") or []
+            tags = (
+                [t.strip() for t in raw_tags.split(",") if t.strip()]
+                if isinstance(raw_tags, str)
+                else [str(t).strip() for t in raw_tags if str(t).strip()]
+            )
+
+            engine = create_chunk_engine(self.config, mode=engine_mode)
+            items, engine_label = engine.extract_chunks(clean_text, count=count)
+            doc = ChunkDocument(
+                date=date_str,
+                week=week,
+                topic=topic,
+                tags=tags,
+                chunks=items,
+            )
+            report = validate_chunk_document(
+                doc,
+                source_text=clean_text,
+                blocklist=self.repo.blocklist(),
+            )
+            return HttpResponse.json(
+                HTTPStatus.OK,
+                {
+                    "doc": doc.to_dict(),
+                    "engine_used": engine_label,
+                    "source_text": clean_text,
+                    "guard_report": report.to_dict(),
+                },
+            )
+
+        if route == "/api/guard/validate":
+            doc = _parse_doc_payload(body.get("doc") or {})
+            source_text = str(body.get("source_text") or "") or None
+            report = validate_chunk_document(
+                doc,
+                source_text=source_text,
+                blocklist=self.repo.blocklist(),
+            )
+            return HttpResponse.json(HTTPStatus.OK, {"guard_report": report.to_dict()})
+
+        if route == "/api/decks/save":
+            doc = _parse_doc_payload(body.get("doc") or {})
+            source_text = str(body.get("source_text") or "") or None
+            filename = str(body.get("filename") or "").strip() or None
+            saved_path = self.repo.save_chunk_document(
+                doc,
+                source_text=source_text,
+                filename=filename,
+            )
+            all_docs = [d for _, d in self.repo.load_chunk_documents()]
+            update_readme_stats(self.config.paths.readme_path, all_docs)
+            rel_path = (
+                saved_path.resolve().relative_to(self.config.paths.study_dir.resolve()).as_posix()
+            )
+            return HttpResponse.json(
+                HTTPStatus.OK,
+                {"saved": True, "rel_path": rel_path, "filename": saved_path.name},
+            )
+
+        if route == "/api/transcribe":
+            wav_b64 = str(body.get("wav_base64") or "").strip()
+            raw_kind = str(body.get("kind") or "retelling").strip()
+            kind: TranscriptKind = (
+                raw_kind if raw_kind in VALID_TRANSCRIPT_KINDS else "retelling"  # type: ignore[assignment]
+            )
+            date_str = str(body.get("date") or dt_date.today().isoformat()).strip()
+            engine_mode_stt: EngineMode = str(body.get("engine") or "auto")  # type: ignore[assignment]
+
+            if not wav_b64:
+                raise ValueError("Missing wav_base64 audio payload.")
+            pcm_16k, duration_sec = load_wav_bytes(base64.b64decode(wav_b64))
+            stt_engine = create_speech_engine(self.config, mode=engine_mode_stt)
+            text, engine_used = stt_engine.transcribe(pcm_16k, duration_sec)
+            tr_doc = TranscriptDocument(
+                date=date_str,
+                kind=kind,
+                duration_sec=duration_sec,
+                text=text,
+            )
+            saved = self.repo.save_transcript(tr_doc)
+            return HttpResponse.json(
+                HTTPStatus.OK,
+                {
+                    "saved_filename": saved.name,
+                    "engine_used": engine_used,
+                    "transcript": tr_doc.to_dict(),
+                },
+            )
+
+        if route == "/api/transcripts/manual":
+            text = str(body.get("text") or "").strip()
+            if not text:
+                raise ValueError("Transcript text cannot be empty.")
+            raw_kind = str(body.get("kind") or "retelling").strip()
+            kind_manual: TranscriptKind = (
+                raw_kind if raw_kind in VALID_TRANSCRIPT_KINDS else "retelling"  # type: ignore[assignment]
+            )
+            date_str = str(body.get("date") or dt_date.today().isoformat()).strip()
+            duration_sec = float(body.get("duration_sec") or 0.0)
+            tr_doc = TranscriptDocument(
+                date=date_str,
+                kind=kind_manual,
+                duration_sec=duration_sec,
+                text=text,
+            )
+            saved = self.repo.save_transcript(tr_doc)
+            return HttpResponse.json(
+                HTTPStatus.OK,
+                {"saved_filename": saved.name, "transcript": tr_doc.to_dict()},
+            )
+
+        if route == "/api/export/bundle":
+            date_str = str(body.get("date") or dt_date.today().isoformat()).strip()
+            chunk_docs = [doc for _, doc in self.repo.load_chunk_documents(date=date_str)]
+            transcripts = [tr for _, tr in self.repo.load_transcripts(date=date_str)]
+            bundle_path, bundle_text = save_correction_bundle(
+                self.config.paths.bundles_dir,
+                date_str=date_str,
+                chunk_docs=chunk_docs,
+                transcripts=transcripts,
+                blocklist=self.repo.blocklist(),
+            )
+            return HttpResponse.json(
+                HTTPStatus.OK,
+                {
+                    "date": date_str,
+                    "saved_filename": bundle_path.name,
+                    "bundle_text": bundle_text,
+                },
+            )
+
+        if route == "/api/guard/blocklist":
+            raw_content = str(body.get("content") or "")
+            self.repo.write_blocklist_raw(raw_content)
+            audit = audit_public_directory(
+                self.config.paths.study_dir,
+                self.config.paths.blocklist_path,
+            )
+            return HttpResponse.json(
+                HTTPStatus.OK,
+                {
+                    "saved": True,
+                    "blocklist_count": len(self.repo.blocklist()),
+                    "report": audit.to_dict(),
+                },
+            )
+
+        return HttpResponse.json(HTTPStatus.NOT_FOUND, {"error": f"Unknown endpoint: {route}"})
+
+
+def _make_handler(app: StudioApp) -> type[BaseHTTPRequestHandler]:
+    class LangTeaRequestHandler(BaseHTTPRequestHandler):
+        server_version = "LangTeaStudio/0.1"
+
+        def log_message(self, format: str, *args: object) -> None:
+            _ = (format, args)
+
+        def _forward(self, method: str) -> None:
+            length = int(self.headers.get("Content-Length", "0"))
+            body = self.rfile.read(length) if length > 0 else b""
+            resp = app.dispatch(method, self.path, body)
+            self.send_response(resp.status)
+            self.send_header("Content-Type", resp.content_type)
+            self.send_header("Content-Length", str(len(resp.body)))
+            for key, val in resp.headers.items():
+                self.send_header(key, val)
+            self.end_headers()
+            self.wfile.write(resp.body)
+
+        def do_GET(self) -> None:
+            self._forward("GET")
+
+        def do_POST(self) -> None:
+            self._forward("POST")
+
+        def do_DELETE(self) -> None:
+            self._forward("DELETE")
+
+    return LangTeaRequestHandler
+
+
+def create_http_server(
+    config: AppConfig,
+    *,
+    host: str = "127.0.0.1",
+    port: int = 8765,
+) -> ThreadingHTTPServer:
+    """Instantiate a ThreadingHTTPServer bound to the requested local interface."""
+    app = StudioApp(config)
+    return ThreadingHTTPServer((host, port), _make_handler(app))
+
+
+def run_web_ui(
+    config: AppConfig,
+    *,
+    host: str = "127.0.0.1",
+    port: int = 8765,
+    open_browser: bool = True,
+) -> None:
+    """Start the local LangTea Web Studio and optionally open it in the default browser."""
+    server = create_http_server(config, host=host, port=port)
+    actual_port = server.server_address[1]
+    url = f"http://{host}:{actual_port}"
+    print(f"LangTea Studio running at {url} (local-only, press Ctrl+C to stop)")
+    if open_browser:
+        webbrowser.open(url)
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        print("\nStopping LangTea Studio.")
+    finally:
+        server.server_close()

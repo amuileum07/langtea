@@ -1,0 +1,37 @@
+# === LangTea Privacy & Copyright Isolation (NEVER COMMIT) ===
+private/
+models/
+raw_input/
+raw_audio/
+exports/
+*blocklist*
+.env
+.env.*
+
+# Block raw voice recordings & copyrighted subtitle/media files anywhere
+*.wav
+*.m4a
+*.mp3
+*.flac
+*.ogg
+*.webm
+*.aac
+*.vtt
+*.srt
+
+# === Python / uv / Tooling ===
+.venv/
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+dist/
+build/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+
+# === OS ===
+.DS_Store
+Thumbs.db
