@@ -35,7 +35,7 @@
       <section class="view-panel active" id="view-home">
         <h1>영어 표현 노트, LangTea</h1>
         <p class="page-lead">
-          자주 쓰이는 2~6단어 영어 표현(청크)을 입으로 익히고 직접 말해 본 기록을 남기는 로컬 학습 앱입니다. 기본 일상회화 140개 표현이 들어 있어 바로 시작할 수 있습니다.
+          자주 쓰이는 2~6단어 영어 표현(청크)을 음성으로 듣고 입으로 익히며, 직접 말해 본 기록을 남기는 로컬 학습 앱입니다. 기본 일상회화 196개 표현과 상황별 대화문이 들어 있어 바로 시작할 수 있습니다.
         </p>
 
         <div class="summary-grid">
@@ -66,9 +66,9 @@
           <div class="step-card">
             <div class="step-body">
               <span class="step-num">01 · 기본 청크장 또는 내 노트 고르기</span>
-              <h3>난이도에 맞춰 하루 분량을 정하고 입으로 연습하기</h3>
+              <h3>음성으로 억양을 익히고 뜻만 본 채 먼저 말해 보기</h3>
               <p class="step-desc">
-                <strong>기본 일상회화(140개)</strong> 청크장에서 난이도를 고르면 1주 압축부터 7주 여유 과정까지 기간이 자동 조절됩니다. '영어 가리기'를 켜고 뜻만 본 채 먼저 말해 보세요.
+                <strong>기본 일상회화(196개)</strong> 청크장에서 난이도를 고르면 1주부터 10주까지 기간이 조절됩니다. 로컬 음성 모델로 표현·예문·2인 대화를 듣고 '영어 가리기'로 직접 말해 보세요.
               </p>
             </div>
             <button class="btn btn-primary jump-btn" data-jump="deck">청크장 열기</button>
@@ -151,12 +151,12 @@
                 <div>
                   <label class="field-label" for="pace-select">난이도 · 학습 기간 선택</label>
                   <select id="pace-select">
-                    <option value="easy">입문 · 여유 — 하루 3개 (7주 / 47일)</option>
-                    <option value="light">초급 · 완만 — 하루 4개 (5주 / 35일)</option>
-                    <option value="standard" selected>표준 · 기본 — 하루 5개 (4주 / 28일)</option>
-                    <option value="intensive">중급 · 집중 — 하루 7개 (3주 / 20일)</option>
-                    <option value="fast">고급 · 단기 — 하루 10개 (2주 / 14일)</option>
-                    <option value="sprint">복습 · 압축 — 하루 20개 (1주 / 7일)</option>
+                    <option value="easy">입문 · 여유 — 하루 3개 (10주 / 66일)</option>
+                    <option value="light">초급 · 완만 — 하루 5개 (6주 / 40일)</option>
+                    <option value="standard" selected>표준 · 기본 — 하루 7개 (4주 / 28일)</option>
+                    <option value="intensive">중급 · 집중 — 하루 10개 (3주 / 20일)</option>
+                    <option value="fast">고급 · 단기 — 하루 14개 (2주 / 14일)</option>
+                    <option value="sprint">복습 · 압축 — 하루 28개 (1주 / 7일)</option>
                     <option value="custom">직접 설정 (하루 개수 입력)</option>
                   </select>
                 </div>
@@ -208,7 +208,30 @@
           </div>
 
           <h1 id="detail-topic"></h1>
-          <div class="mono muted" id="detail-meta" style="margin-bottom: 1.2rem"></div>
+          <div class="mono muted" id="detail-meta" style="margin-bottom: 1rem"></div>
+
+          <div class="tts-bar">
+            <div class="tts-controls">
+              <span class="mono muted">음성:</span>
+              <select id="tts-voice-select" aria-label="목소리 선택">
+                <option value="af_heart">미국 여성 (Heart)</option>
+                <option value="am_michael">미국 남성 (Michael)</option>
+                <option value="af_bella">미국 여성 (Bella)</option>
+                <option value="am_adam">미국 남성 (Adam)</option>
+                <option value="bf_emma">영국 여성 (Emma)</option>
+                <option value="bm_george">영국 남성 (George)</option>
+              </select>
+              <select id="tts-speed-select" aria-label="재생 속도">
+                <option value="0.85">0.85x 천천히</option>
+                <option value="1" selected>1.0x 보통</option>
+                <option value="1.15">1.15x 빠르게</option>
+              </select>
+            </div>
+            <div class="tts-controls">
+              <button class="btn" id="play-all-btn">▶ 전체 연속 듣기</button>
+              <button class="btn" id="stop-tts-btn" style="display: none">■ 정지</button>
+            </div>
+          </div>
 
           <div class="status-line" id="drill-hint" style="display: none">
             한국어 뜻과 질문만 보고 문장을 소리 내어 말한 뒤, 항목을 클릭해 가려진 표현을 확인하세요.

@@ -177,27 +177,60 @@ def test_web_studio_end_to_end_router(tmp_path: Path) -> None:
     assert cli_main(["check"]) == 0
 
 
-def test_builtin_basic_conversation_curriculum_and_pace_scaling() -> None:
+def test_builtin_basic_conversation_curriculum_and_tts() -> None:
     cfg = AppConfig.load()
     repo = StudyRepository(cfg.paths)
     docs = [doc for _, doc in repo.load_chunk_documents(deck="basic-conversation")]
     assert len(docs) == 28
-    assert sum(len(d.chunks) for d in docs) == 140
+    assert sum(len(d.chunks) for d in docs) == 196
+    assert all(c.dialogue_a and c.dialogue_b for d in docs for c in d.chunks)
 
     from src.curriculum import build_paced_curriculum
 
-    # Standard: 5/day -> 28 days, 4 weeks
-    std_plan = build_paced_curriculum(docs, daily_chunks=5)
+    # Standard: 7/day -> 28 days, 4 weeks
+    std_plan = build_paced_curriculum(docs, daily_chunks=7)
     assert std_plan["total_days"] == 28
     assert std_plan["total_weeks"] == 4
 
-    # Easy (longer duration): 3/day -> 47 days, 7 weeks
+    # Easy (longer duration): 3/day -> 66 days, 10 weeks
     easy_plan = build_paced_curriculum(docs, daily_chunks=3)
-    assert easy_plan["total_days"] == 47
-    assert easy_plan["total_weeks"] == 7
+    assert easy_plan["total_days"] == 66
+    assert easy_plan["total_weeks"] == 10
 
-    # Fast (shorter duration): 10/day -> 14 days, 2 weeks
-    fast_plan = build_paced_curriculum(docs, daily_chunks=10, learned_chunks={"sleep in"})
+    # Fast (shorter duration): 14/day -> 14 days, 2 weeks
+    fast_plan = build_paced_curriculum(docs, daily_chunks=14, learned_chunks={"sleep in"})
     assert fast_plan["total_days"] == 14
     assert fast_plan["total_weeks"] == 2
     assert fast_plan["learned_chunks"] == 1
+
+    # Local Kokoro-82M TTS endpoints (single utterance + 2-speaker A/B dialogue)
+    app = StudioApp(cfg)
+    voices_resp = app.dispatch("GET", "/api/tts/voices")
+    assert voices_resp.status == 200
+    voices_json = json.loads(voices_resp.body.decode("utf-8"))
+    if voices_json["available"]:
+        spk_resp = app.dispatch(
+            "POST",
+            "/api/tts/speak",
+            json.dumps({"text": "Let us grab a coffee.", "voice": "af_heart", "speed": 1.0}).encode(
+                "utf-8"
+            ),
+        )
+        assert spk_resp.status == 200
+        assert spk_resp.content_type == "audio/wav"
+        assert spk_resp.body[:4] == b"RIFF"
+
+        dlg_resp = app.dispatch(
+            "POST",
+            "/api/tts/dialogue",
+            json.dumps(
+                {
+                    "line_a": "How much do I owe you?",
+                    "line_b": "Let's just split the bill.",
+                    "voice": "af_heart",
+                    "speed": 1.0,
+                }
+            ).encode("utf-8"),
+        )
+        assert dlg_resp.status == 200
+        assert dlg_resp.body[:4] == b"RIFF"

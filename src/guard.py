@@ -225,9 +225,11 @@ def check_copyright_overlap(
             "extract short phrases rather than full sentences",
         )
 
-    for field_name in ("example", "drill_past", "drill_question"):
-        value = getattr(item, field_name)
-        if "\n" in value.strip() or len(_normalize_words(value)) > 36:
+    for field_name in ("example", "drill_past", "drill_question", "dialogue_a", "dialogue_b"):
+        value = getattr(item, field_name).strip()
+        if not value:
+            continue
+        if "\n" in value or len(_normalize_words(value)) > 36:
             report.add_error(
                 "copyright",
                 f"{location_prefix}.{field_name}",
@@ -244,7 +246,7 @@ def check_copyright_overlap(
         for idx in range(max(0, len(words) - CONTIGUOUS_NGRAM_LIMIT + 1)):
             source_ngrams.add(tuple(words[idx : idx + CONTIGUOUS_NGRAM_LIMIT]))
 
-    for field_name in ("example", "drill_past", "drill_question"):
+    for field_name in ("example", "drill_past", "drill_question", "dialogue_a", "dialogue_b"):
         candidate = getattr(item, field_name).strip()
         if not candidate:
             continue
@@ -299,6 +301,10 @@ def validate_chunk_document(
             report.merge(scan_text_for_pii(val, f"{prefix}.{field_name}", blocklist))
         if item.meaning_ko.strip():
             report.merge(scan_text_for_pii(item.meaning_ko, f"{prefix}.meaning_ko", blocklist))
+        for opt_field in ("dialogue_a", "dialogue_b"):
+            opt_val = getattr(item, opt_field).strip()
+            if opt_val:
+                report.merge(scan_text_for_pii(opt_val, f"{prefix}.{opt_field}", blocklist))
         report.merge(check_copyright_overlap(item, prefix, source_text=source_text))
 
     return report

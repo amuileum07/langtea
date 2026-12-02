@@ -107,7 +107,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_mod = sub.add_parser("models", help="Inspect or download OpenVINO IR models")
     p_mod.add_argument(
         "--download",
-        choices=("llm", "stt", "all"),
+        choices=("llm", "stt", "tts", "all"),
         default=None,
         help="Download pre-quantized OpenVINO models from Hugging Face",
     )
@@ -120,6 +120,11 @@ def build_parser() -> argparse.ArgumentParser:
         "--stt-repo",
         default=None,
         help="Override Hugging Face STT repo (e.g. OpenVINO/whisper-base-fp16-ov)",
+    )
+    p_mod.add_argument(
+        "--tts-repo",
+        default=None,
+        help="Override Hugging Face TTS repo (default: OpenVINO/Kokoro-82M-int8-ov)",
     )
 
     # 9. ui (desktop app by default via pywebview)
@@ -252,6 +257,7 @@ def main(argv: list[str] | None = None) -> int:
                     target=args.download,
                     llm_repo=args.llm_repo,
                     stt_repo=args.stt_repo,
+                    tts_repo=args.tts_repo,
                 )
                 for line in items:
                     print(f"Downloaded: {line}")

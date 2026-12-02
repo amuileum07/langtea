@@ -14,15 +14,18 @@ from src.engines.base import (
 from src.engines.heuristic import HeuristicChunkEngine, PlaceholderSpeechEngine
 from src.engines.openvino_llm import OpenVinoChunkEngine
 from src.engines.openvino_stt import OpenVinoSpeechEngine
+from src.engines.openvino_tts import VOICE_CATALOG, OpenVinoTtsEngine
 
 EngineMode = Literal["auto", "openvino", "heuristic"]
 
 __all__ = [
+    "VOICE_CATALOG",
     "ChunkEngine",
     "EngineMode",
     "HeuristicChunkEngine",
     "OpenVinoChunkEngine",
     "OpenVinoSpeechEngine",
+    "OpenVinoTtsEngine",
     "PlaceholderSpeechEngine",
     "SpeechEngine",
     "create_chunk_engine",
@@ -70,10 +73,11 @@ def _snapshot_public_safe(repo_id: str, local_dir: str) -> None:
 
 def download_models(
     config: AppConfig,
-    target: Literal["llm", "stt", "all"] = "all",
+    target: Literal["llm", "stt", "tts", "all"] = "all",
     *,
     llm_repo: str | None = None,
     stt_repo: str | None = None,
+    tts_repo: str | None = None,
 ) -> list[str]:
     """Download pre-quantized OpenVINO IR models from Hugging Face into `models/`."""
     try:
@@ -83,6 +87,7 @@ def download_models(
 
     chosen_llm = (llm_repo or config.llm_repo_id).strip()
     chosen_stt = (stt_repo or config.stt_repo_id).strip()
+    chosen_tts = (tts_repo or config.tts_repo_id).strip()
 
     downloaded: list[str] = []
     if target in ("llm", "all"):
@@ -96,5 +101,11 @@ def download_models(
         print(f"Downloading STT '{chosen_stt}' -> {config.paths.stt_model_dir} ...")
         _snapshot_public_safe(repo_id=chosen_stt, local_dir=str(config.paths.stt_model_dir))
         downloaded.append(f"STT ({chosen_stt}) -> {config.paths.stt_model_dir}")
+
+    if target in ("tts", "all"):
+        config.paths.tts_model_dir.mkdir(parents=True, exist_ok=True)
+        print(f"Downloading TTS '{chosen_tts}' -> {config.paths.tts_model_dir} ...")
+        _snapshot_public_safe(repo_id=chosen_tts, local_dir=str(config.paths.tts_model_dir))
+        downloaded.append(f"TTS ({chosen_tts}) -> {config.paths.tts_model_dir}")
 
     return downloaded

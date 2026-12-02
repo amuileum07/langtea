@@ -54,6 +54,7 @@ def inspect_runtime_capabilities(config: AppConfig) -> dict[str, object]:
 
     llm_ready = ov_genai_installed and has_openvino_model(config.paths.llm_model_dir)
     stt_ready = ov_genai_installed and has_openvino_model(config.paths.stt_model_dir)
+    tts_ready = ov_genai_installed and has_openvino_model(config.paths.tts_model_dir)
 
     return {
         "openvino_genai_installed": ov_genai_installed,
@@ -64,6 +65,8 @@ def inspect_runtime_capabilities(config: AppConfig) -> dict[str, object]:
         "stt_model_ready": stt_ready,
         "stt_model_dir": config.paths.stt_model_dir.as_posix(),
         "stt_preferred_devices": config.stt_device_candidates(),
+        "tts_model_ready": tts_ready,
+        "tts_model_dir": config.paths.tts_model_dir.as_posix(),
         "yt_dlp_installed": shutil.which("yt-dlp") is not None,
         "ffmpeg_installed": shutil.which("ffmpeg") is not None,
     }

@@ -506,7 +506,76 @@ p {
 }
 
 .chunk-lines li {
-  margin-bottom: 0.32rem;
+  margin-bottom: 0.36rem;
+}
+
+.tts-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.65rem 1rem;
+  border: 1px solid var(--border-color);
+  border-radius: 4px;
+  padding: 0.6rem 0.85rem;
+  margin-bottom: 1.1rem;
+  background-color: var(--surface-subtle);
+}
+
+.tts-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.55rem;
+}
+
+.tts-controls select {
+  width: auto;
+  font-size: 0.85rem;
+  padding: 0.28rem 0.5rem;
+}
+
+.play-chip {
+  background: none;
+  border: 1px solid var(--border-color);
+  border-radius: 3px;
+  padding: 0.08rem 0.42rem;
+  margin-left: 0.35rem;
+  font-family: var(--font-mono);
+  font-size: 0.74rem;
+  color: var(--text-muted);
+  cursor: pointer;
+  vertical-align: baseline;
+}
+
+.play-chip:hover {
+  color: var(--link-color);
+  border-color: var(--link-color);
+}
+
+.play-chip.playing {
+  color: var(--bg-color);
+  background-color: var(--text-color);
+  border-color: var(--text-color);
+}
+
+.dialogue-box {
+  margin-top: 0.65rem;
+  padding: 0.6rem 0.8rem;
+  border-left: 2px solid var(--border-color);
+  background-color: var(--surface-subtle);
+  font-size: 0.93rem;
+}
+
+.dialogue-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 0.25rem;
+}
+
+.dialogue-line {
+  margin: 0.15rem 0;
 }
 
 .drill-hidden .chunk-card {

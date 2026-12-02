@@ -12,7 +12,12 @@
     currentCurrDayNo: null,
     decks: [],
     currentDeckRelPath: null,
+    currentChunks: [],
     drillMode: false,
+    ttsReady: false,
+    activeAudio: null,
+    activeObjectUrl: null,
+    playSequenceToken: 0,
     previewDoc: null,
     previewSourceText: "",
     themeCycle: ["auto", "dark", "light"],
@@ -50,6 +55,7 @@
   }
 
   function switchView(viewName) {
+    stopTtsPlayback();
     document.querySelectorAll(".view-panel").forEach((el) => {
       el.classList.toggle("active", el.id === `view-${viewName}`);
     });
@@ -70,6 +76,11 @@
     state.themeIndex = idx >= 0 ? idx : 0;
     applyTheme();
 
+    const savedVoice = localStorage.getItem("langtea-tts-voice");
+    if (savedVoice && $("tts-voice-select")) $("tts-voice-select").value = savedVoice;
+    const savedSpeed = localStorage.getItem("langtea-tts-speed");
+    if (savedSpeed && $("tts-speed-select")) $("tts-speed-select").value = savedSpeed;
+
     $("theme-toggle").addEventListener("click", () => {
       state.themeIndex = (state.themeIndex + 1) % state.themeCycle.length;
       applyTheme();
@@ -87,6 +98,161 @@
     $("theme-toggle").textContent = `테마: ${THEME_LABELS[mode]}`;
   }
 
+  /* Local Voice AI (OpenVINO Kokoro-82M + Browser Fallback) */
+  function currentVoice() {
+    return ($("tts-voice-select") && $("tts-voice-select").value) || "af_heart";
+  }
+
+  function currentSpeed() {
+    return Number(($("tts-speed-select") && $("tts-speed-select").value) || 1.0);
+  }
+
+  function stopTtsPlayback() {
+    state.playSequenceToken += 1;
+    if (state.activeAudio) {
+      state.activeAudio.pause();
+      state.activeAudio = null;
+    }
+    if (state.activeObjectUrl) {
+      URL.revokeObjectURL(state.activeObjectUrl);
+      state.activeObjectUrl = null;
+    }
+    if ("speechSynthesis" in window) {
+      window.speechSynthesis.cancel();
+    }
+    document.querySelectorAll(".play-chip.playing").forEach((el) => el.classList.remove("playing"));
+    if ($("stop-tts-btn")) $("stop-tts-btn").style.display = "none";
+    if ($("play-all-btn")) $("play-all-btn").disabled = false;
+  }
+
+  function speakBrowserFallback(text, speed) {
+    return new Promise((resolve) => {
+      if (!("speechSynthesis" in window)) {
+        resolve();
+        return;
+      }
+      window.speechSynthesis.cancel();
+      const utt = new SpeechSynthesisUtterance(text);
+      utt.lang = currentVoice().startsWith("b") ? "en-GB" : "en-US";
+      utt.rate = speed;
+      utt.onend = () => resolve();
+      utt.onerror = () => resolve();
+      window.speechSynthesis.speak(utt);
+    });
+  }
+
+  async function playWavEndpoint(endpoint, payload, triggerBtn) {
+    if (triggerBtn) triggerBtn.classList.add("playing");
+    $("stop-tts-btn").style.display = "inline-block";
+
+    try {
+      if (!state.ttsReady) {
+        const fallbackText = payload.text || `${payload.line_a}. ${payload.line_b}`;
+        await speakBrowserFallback(fallbackText, payload.speed || 1.0);
+        return;
+      }
+
+      const res = await fetch(endpoint, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      if (!res.ok) {
+        const fallbackText = payload.text || `${payload.line_a}. ${payload.line_b}`;
+        await speakBrowserFallback(fallbackText, payload.speed || 1.0);
+        return;
+      }
+
+      const blob = await res.blob();
+      if (state.activeObjectUrl) URL.revokeObjectURL(state.activeObjectUrl);
+      const url = URL.createObjectURL(blob);
+      state.activeObjectUrl = url;
+
+      await new Promise((resolve) => {
+        const audio = new Audio(url);
+        state.activeAudio = audio;
+        audio.onended = () => resolve();
+        audio.onerror = () => resolve();
+        audio.play().catch(() => resolve());
+      });
+    } finally {
+      if (triggerBtn) triggerBtn.classList.remove("playing");
+    }
+  }
+
+  async function playSingleUtterance(text, btn) {
+    stopTtsPlayback();
+    const myToken = state.playSequenceToken;
+    await playWavEndpoint(
+      "/api/tts/speak",
+      { text, voice: currentVoice(), speed: currentSpeed() },
+      btn
+    );
+    if (state.playSequenceToken === myToken) {
+      $("stop-tts-btn").style.display = "none";
+    }
+  }
+
+  async function playDialogueUtterance(lineA, lineB, btn) {
+    stopTtsPlayback();
+    const myToken = state.playSequenceToken;
+    await playWavEndpoint(
+      "/api/tts/dialogue",
+      { line_a: lineA, line_b: lineB, voice: currentVoice(), speed: currentSpeed() },
+      btn
+    );
+    if (state.playSequenceToken === myToken) {
+      $("stop-tts-btn").style.display = "none";
+    }
+  }
+
+  async function playAllChunksSequentially() {
+    if (!state.currentChunks.length) return;
+    stopTtsPlayback();
+    const token = state.playSequenceToken;
+    $("play-all-btn").disabled = true;
+    $("stop-tts-btn").style.display = "inline-block";
+
+    try {
+      for (let i = 0; i < state.currentChunks.length; i++) {
+        if (state.playSequenceToken !== token) break;
+        const item = state.currentChunks[i];
+        const card = document.querySelector(`.chunk-card[data-idx="${i}"]`);
+        const headBtn = card ? card.querySelector(".play-head-chip") : null;
+
+        await playWavEndpoint(
+          "/api/tts/speak",
+          {
+            text: `${item.chunk}. ${item.example}`,
+            voice: currentVoice(),
+            speed: currentSpeed(),
+          },
+          headBtn
+        );
+        if (state.playSequenceToken !== token) break;
+
+        if (item.dialogue_a && item.dialogue_b) {
+          const dlgBtn = card ? card.querySelector(".play-dlg-chip") : null;
+          await playWavEndpoint(
+            "/api/tts/dialogue",
+            {
+              line_a: item.dialogue_a,
+              line_b: item.dialogue_b,
+              voice: currentVoice(),
+              speed: currentSpeed(),
+            },
+            dlgBtn
+          );
+        }
+      }
+    } finally {
+      if (state.playSequenceToken === token) {
+        $("play-all-btn").disabled = false;
+        $("stop-tts-btn").style.display = "none";
+      }
+    }
+  }
+
   async function loadStatus() {
     try {
       const data = await api("/api/status");
@@ -96,9 +262,10 @@
       }
 
       const caps = data.capabilities || {};
+      state.ttsReady = Boolean(caps.tts_model_ready);
       const stats = data.stats || { total_chunks: 0, total_sessions: 0 };
       const devices = (caps.available_devices || []).join(" · ") || "CPU";
-      const aiReady = caps.llm_model_ready && caps.stt_model_ready;
+      const allModels = caps.llm_model_ready && caps.stt_model_ready && caps.tts_model_ready;
       const llmShort = caps.llm_model_ready ? `OpenVINO (${devices})` : "기본 모드";
       const guardShort = data.guard_passed ? "정상" : `확인 필요 ${data.guard_errors}건`;
 
@@ -109,10 +276,10 @@
       $("stat-chunks").textContent = `${stats.total_chunks}개`;
       $("stat-learned").textContent = `${data.learned_count ?? 0}개`;
       $("stat-transcripts").textContent = `${data.transcript_count ?? 0}건`;
-      $("stat-ai").textContent = aiReady
-        ? `사용 가능 (${devices})`
-        : caps.llm_model_ready
-          ? "LLM 준비됨"
+      $("stat-ai").textContent = allModels
+        ? `전체 준비됨 (${devices})`
+        : caps.tts_model_ready
+          ? "음성 준비됨"
           : "기본 내장";
 
       const deckList = data.decks || [];
@@ -131,8 +298,9 @@
     const rows = [
       ["OpenVINO GenAI", caps.openvino_genai_installed ? "설치됨" : "미설치"],
       ["가속 장치", (caps.available_devices || []).join(", ") || "CPU"],
-      ["LLM 모델 (models/llm)", caps.llm_model_ready ? "준비됨" : "미설치"],
-      ["음성 인식 모델 (models/stt)", caps.stt_model_ready ? "준비됨" : "미설치"],
+      ["청크 추출 LLM (models/llm)", caps.llm_model_ready ? "준비됨" : "미설치"],
+      ["음성 인식 Whisper (models/stt)", caps.stt_model_ready ? "준비됨" : "미설치"],
+      ["음성 합성 Kokoro TTS (models/tts)", caps.tts_model_ready ? "준비됨" : "미설치 (브라우저 음성 사용)"],
       ["유튜브 자막 추출 (yt-dlp)", caps.yt_dlp_installed ? "설치됨" : "미설치"],
     ];
     $("capabilities-list").innerHTML = rows
@@ -143,8 +311,9 @@
       .join("");
   }
 
-  /* 1. 청크장 (기본 일상회화 코스 + 내 추출 노트) */
+  /* 1. 청크장 */
   async function refreshDeckView() {
+    stopTtsPlayback();
     $("deck-detail-pane").style.display = "none";
     $("deck-list-pane").style.display = "block";
     document.querySelectorAll(".deck-tab").forEach((tab) => {
@@ -232,6 +401,7 @@
   }
 
   function openCurriculumDay(dayNo) {
+    stopTtsPlayback();
     const plan = state.curriculumPlan;
     if (!plan) return;
     const session = (plan.sessions || []).find((s) => s.day_no === dayNo);
@@ -305,6 +475,7 @@
   }
 
   async function openDeckDetail(relPath) {
+    stopTtsPlayback();
     const data = await api(`/api/decks/item?path=${encodeURIComponent(relPath)}`);
     state.currentDeckRelPath = data.rel_path;
     state.currentCurrDayNo = null;
@@ -340,26 +511,69 @@
   }
 
   function renderChunkCards(chunks) {
+    state.currentChunks = chunks;
     const container = $("detail-chunks");
     container.innerHTML = chunks
-      .map(
-        (c, idx) => `
-        <div class="chunk-card" data-idx="${idx}">
-          <div class="chunk-heading">
-            <span class="concealable">${idx + 1}. ${escapeHtml(c.chunk)}</span>
-            <span class="mono muted">#${idx + 1}</span>
+      .map((c, idx) => {
+        const hasDlg = c.dialogue_a && c.dialogue_b;
+        const dlgHtml = hasDlg
+          ? `
+            <div class="dialogue-box concealable">
+              <div class="dialogue-top">
+                <span class="mono muted">실전 대화</span>
+                <button class="play-chip play-dlg-chip" data-idx="${idx}" title="2인 음성 대화 듣기">▶ 대화 듣기</button>
+              </div>
+              <div class="dialogue-line"><strong>A:</strong> ${escapeHtml(c.dialogue_a)}</div>
+              <div class="dialogue-line"><strong>B:</strong> ${escapeHtml(c.dialogue_b)}</div>
+            </div>
+          `
+          : "";
+
+        return `
+          <div class="chunk-card" data-idx="${idx}">
+            <div class="chunk-heading">
+              <div>
+                <span class="concealable">${idx + 1}. ${escapeHtml(c.chunk)}</span>
+                <button class="play-chip play-head-chip" data-say="${escapeHtml(c.chunk)}" title="발음 듣기">▶ 발음</button>
+              </div>
+              <span class="mono muted">#${idx + 1}</span>
+            </div>
+            <ul class="chunk-lines">
+              ${c.meaning_ko ? `<li><strong>뜻:</strong> ${escapeHtml(c.meaning_ko)}</li>` : ""}
+              <li><strong>풀이:</strong> ${escapeHtml(c.meaning)}</li>
+              <li>
+                <strong>질문:</strong> ${escapeHtml(c.drill_question)}
+                <button class="play-chip" data-say="${escapeHtml(c.drill_question)}">▶</button>
+              </li>
+              <li class="concealable">
+                <strong>예문:</strong> ${escapeHtml(c.example)}
+                <button class="play-chip" data-say="${escapeHtml(c.example)}">▶</button>
+              </li>
+              <li class="concealable">
+                <strong>과거형:</strong> ${escapeHtml(c.drill_past)}
+                <button class="play-chip" data-say="${escapeHtml(c.drill_past)}">▶</button>
+              </li>
+            </ul>
+            ${dlgHtml}
           </div>
-          <ul class="chunk-lines">
-            ${c.meaning_ko ? `<li><strong>뜻:</strong> ${escapeHtml(c.meaning_ko)}</li>` : ""}
-            <li><strong>풀이:</strong> ${escapeHtml(c.meaning)}</li>
-            <li><strong>질문:</strong> ${escapeHtml(c.drill_question)}</li>
-            <li class="concealable"><strong>예문:</strong> ${escapeHtml(c.example)}</li>
-            <li class="concealable"><strong>과거형:</strong> ${escapeHtml(c.drill_past)}</li>
-          </ul>
-        </div>
-      `
-      )
+        `;
+      })
       .join("");
+
+    container.querySelectorAll(".play-chip[data-say]").forEach((btn) => {
+      btn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        playSingleUtterance(btn.dataset.say, btn);
+      });
+    });
+
+    container.querySelectorAll(".play-dlg-chip").forEach((btn) => {
+      btn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        const item = state.currentChunks[Number(btn.dataset.idx)];
+        if (item) playDialogueUtterance(item.dialogue_a, item.dialogue_b, btn);
+      });
+    });
 
     container.querySelectorAll(".chunk-card").forEach((card) => {
       card.addEventListener("click", () => {
@@ -415,9 +629,19 @@
             <label class="field-label">과거형 예문</label>
             <input type="text" data-field="drill_past" value="${escapeHtml(c.drill_past)}" />
           </div>
-          <div>
+          <div style="margin-bottom:0.55rem">
             <label class="field-label">질문형 예문</label>
             <input type="text" data-field="drill_question" value="${escapeHtml(c.drill_question)}" />
+          </div>
+          <div class="field-row" style="margin-bottom:0">
+            <div>
+              <label class="field-label">실전 대화 A (선택)</label>
+              <input type="text" data-field="dialogue_a" value="${escapeHtml(c.dialogue_a || "")}" />
+            </div>
+            <div>
+              <label class="field-label">실전 대화 B (선택)</label>
+              <input type="text" data-field="dialogue_b" value="${escapeHtml(c.dialogue_b || "")}" />
+            </div>
           </div>
         </div>
       `
@@ -663,7 +887,7 @@
   async function updatePaceSetting() {
     const difficulty = $("pace-select").value;
     $("custom-pace-wrap").style.display = difficulty === "custom" ? "block" : "none";
-    const customDaily = Number($("custom-daily-input").value || 5);
+    const customDaily = Number($("custom-daily-input").value || 7);
     const plan = await api("/api/curriculum/pace", {
       method: "POST",
       body: {
@@ -692,6 +916,17 @@
         refreshDeckView();
       });
     });
+
+    $("tts-voice-select").addEventListener("change", (e) => {
+      localStorage.setItem("langtea-tts-voice", e.target.value);
+    });
+
+    $("tts-speed-select").addEventListener("change", (e) => {
+      localStorage.setItem("langtea-tts-speed", e.target.value);
+    });
+
+    $("play-all-btn").addEventListener("click", () => playAllChunksSequentially());
+    $("stop-tts-btn").addEventListener("click", () => stopTtsPlayback());
 
     $("pace-select").addEventListener("change", () => updatePaceSetting());
     $("custom-daily-input").addEventListener("change", () => updatePaceSetting());
@@ -818,6 +1053,8 @@
             example: "",
             drill_past: "",
             drill_question: "",
+            dialogue_a: "",
+            dialogue_b: "",
           },
         ],
       };
@@ -834,6 +1071,8 @@
         example: "",
         drill_past: "",
         drill_question: "",
+        dialogue_a: "",
+        dialogue_b: "",
       });
       renderEditableChunks();
       revalidatePreview();

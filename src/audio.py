@@ -49,6 +49,26 @@ def _decode_pcm_bytes(raw_frames: bytes, sampwidth: int, nchannels: int) -> np.n
     return np.clip(samples, -1.0, 1.0).astype(np.float32)
 
 
+def encode_wav_bytes(mono_samples: np.ndarray, sample_rate: int = 24_000) -> bytes:
+    """Encode a 1D float32 mono waveform into normalized 16-bit PCM WAV bytes."""
+    arr = np.asarray(mono_samples, dtype=np.float32).squeeze()
+    if arr.ndim == 0:
+        arr = arr.reshape(1)
+    peak = float(np.max(np.abs(arr))) if arr.size else 0.0
+    if peak > 0.01:
+        arr = arr * min(2.4, 0.88 / peak)
+    clipped = np.clip(arr, -1.0, 1.0)
+    pcm16 = (clipped * 32767.0).astype("<i2")
+
+    buf = io.BytesIO()
+    with wave.open(buf, "wb") as wf:
+        wf.setnchannels(1)
+        wf.setsampwidth(2)
+        wf.setframerate(sample_rate)
+        wf.writeframes(pcm16.tobytes())
+    return buf.getvalue()
+
+
 def load_wav_bytes(wav_bytes: bytes) -> tuple[np.ndarray, float]:
     """Decode WAV bytes directly in pure Python + NumPy into `(pcm_16k_float32, duration_sec)`."""
     with wave.open(io.BytesIO(wav_bytes), "rb") as wf:

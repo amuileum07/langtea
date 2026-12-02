@@ -13,7 +13,7 @@ DECK_METADATA: dict[str, dict[str, str]] = {
     DEFAULT_CURRICULUM_DECK: {
         "id": DEFAULT_CURRICULUM_DECK,
         "name": "기본 일상회화 4주",
-        "description": "아침 일과부터 약속·부탁·감정·경험담까지 매일 쓰는 핵심 표현 140개",
+        "description": "28가지 일상 상황별 핵심 표현 196개와 실전 주고받기 대화문",
     },
     USER_NOTES_DECK: {
         "id": USER_NOTES_DECK,
@@ -27,36 +27,36 @@ DIFFICULTY_PRESETS: dict[str, dict[str, object]] = {
         "id": "easy",
         "label": "입문 · 여유 (하루 3개)",
         "daily_chunks": 3,
-        "note": "부담 없이 천천히 익히는 장기 코스",
+        "note": "천천히 익히는 10주(66일) 과정",
     },
     "light": {
         "id": "light",
-        "label": "초급 · 완만 (하루 4개)",
-        "daily_chunks": 4,
-        "note": "조금 여유 있게 5주 동안 진행",
+        "label": "초급 · 완만 (하루 5개)",
+        "daily_chunks": 5,
+        "note": "부담을 낮춘 6주(40일) 과정",
     },
     "standard": {
         "id": "standard",
-        "label": "표준 · 기본 (하루 5개)",
-        "daily_chunks": 5,
+        "label": "표준 · 기본 (하루 7개 · 상황 1개)",
+        "daily_chunks": 7,
         "note": "기본 4주(28일) 일상회화 완성 코스",
     },
     "intensive": {
         "id": "intensive",
-        "label": "중급 · 집중 (하루 7개)",
-        "daily_chunks": 7,
+        "label": "중급 · 집중 (하루 10개)",
+        "daily_chunks": 10,
         "note": "3주(20일) 안에 빠르게 1회독",
     },
     "fast": {
         "id": "fast",
-        "label": "고급 · 단기 (하루 10개)",
-        "daily_chunks": 10,
-        "note": "하루 두 파트씩 2주(14일) 완성",
+        "label": "고급 · 단기 (하루 14개 · 상황 2개)",
+        "daily_chunks": 14,
+        "note": "하루 두 상황씩 2주(14일) 완성",
     },
     "sprint": {
         "id": "sprint",
-        "label": "복습 · 압축 (하루 20개)",
-        "daily_chunks": 20,
+        "label": "복습 · 압축 (하루 28개 · 상황 4개)",
+        "daily_chunks": 28,
         "note": "아는 표현 점검용 1주(7일) 압축 과정",
     },
 }
@@ -67,7 +67,7 @@ class ProgressState:
     """User's local study preferences and learned chunk keys (stored in `private/`)."""
 
     difficulty: str = "standard"
-    custom_daily_chunks: int = 5
+    custom_daily_chunks: int = 7
     learned_chunks: set[str] | None = None
 
     def resolved_daily_chunks(self) -> int:

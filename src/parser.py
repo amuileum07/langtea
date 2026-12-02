@@ -109,6 +109,8 @@ def _coerce_chunk_dict(entry: dict[str, object]) -> ChunkItem:
         example=str(entry.get("example") or entry.get("context_example") or "").strip(),
         drill_past=str(entry.get("drill_past") or entry.get("past") or "").strip(),
         drill_question=str(entry.get("drill_question") or entry.get("question") or "").strip(),
+        dialogue_a=str(entry.get("dialogue_a") or "").strip(),
+        dialogue_b=str(entry.get("dialogue_b") or "").strip(),
     )
 
 
@@ -151,6 +153,10 @@ def render_chunk_markdown(doc: ChunkDocument) -> str:
                 f"- **drill_question:** {item.drill_question.strip()}",
             ]
         )
+        if item.dialogue_a.strip():
+            lines.append(f"- **dialogue_a:** {item.dialogue_a.strip()}")
+        if item.dialogue_b.strip():
+            lines.append(f"- **dialogue_b:** {item.dialogue_b.strip()}")
         sections.append("\n".join(lines))
 
     return "\n\n".join(sections) + "\n"
@@ -205,6 +211,8 @@ def parse_chunk_markdown(markdown_text: str) -> ChunkDocument:
                 example=fields.get("example", ""),
                 drill_past=fields.get("drill_past", ""),
                 drill_question=fields.get("drill_question", ""),
+                dialogue_a=fields.get("dialogue_a", ""),
+                dialogue_b=fields.get("dialogue_b", ""),
             )
         )
 

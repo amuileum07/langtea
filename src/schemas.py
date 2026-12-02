@@ -31,7 +31,7 @@ def slugify(value: str, fallback: str = "session") -> str:
 
 @dataclass(slots=True)
 class ChunkItem:
-    """A single reusable English chunk and its synthesized FSI speaking drills."""
+    """A single reusable English chunk and its synthesized speaking drills."""
 
     chunk: str
     meaning: str
@@ -39,6 +39,8 @@ class ChunkItem:
     example: str
     drill_past: str
     drill_question: str
+    dialogue_a: str = ""
+    dialogue_b: str = ""
 
     def to_dict(self) -> dict[str, str]:
         return {
@@ -48,6 +50,8 @@ class ChunkItem:
             "example": self.example.strip(),
             "drill_past": self.drill_past.strip(),
             "drill_question": self.drill_question.strip(),
+            "dialogue_a": self.dialogue_a.strip(),
+            "dialogue_b": self.dialogue_b.strip(),
         }
 
     @classmethod
@@ -59,6 +63,8 @@ class ChunkItem:
             example=str(payload.get("example", "")).strip(),
             drill_past=str(payload.get("drill_past", "")).strip(),
             drill_question=str(payload.get("drill_question", "")).strip(),
+            dialogue_a=str(payload.get("dialogue_a", "")).strip(),
+            dialogue_b=str(payload.get("dialogue_b", "")).strip(),
         )
 
 

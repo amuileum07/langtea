@@ -43,9 +43,17 @@ def render_anki_tsv(docs: list[ChunkDocument], deck_name: str = "LangTea") -> tu
             chunk = html.escape(item.chunk)
             example = html.escape(item.example)
             drill_past = html.escape(item.drill_past)
+            dlg_a = html.escape(item.dialogue_a)
+            dlg_b = html.escape(item.dialogue_b)
 
             ko_line = (
                 f"<div style='color:#666;margin-top:4px;'>{meaning_ko}</div>" if meaning_ko else ""
+            )
+            dlg_html = (
+                f"<div style='margin-top:8px;padding-top:6px;border-top:1px solid #ddd;'>"
+                f"<b>A:</b> {dlg_a}<br><b>B:</b> {dlg_b}</div>"
+                if (dlg_a and dlg_b)
+                else ""
             )
             front = (
                 f"<div><b>Meaning:</b> {meaning_en}</div>"
@@ -57,6 +65,7 @@ def render_anki_tsv(docs: list[ChunkDocument], deck_name: str = "LangTea") -> tu
                 f"<hr>"
                 f"<div><b>Example:</b> {example}</div>"
                 f"<div style='margin-top:6px;'><b>Past Drill:</b> {drill_past}</div>"
+                f"{dlg_html}"
             )
             lines.append(
                 "\t".join(

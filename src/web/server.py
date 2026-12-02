@@ -27,7 +27,9 @@ from src.curriculum import (
     save_progress_state,
 )
 from src.engines import (
+    VOICE_CATALOG,
     EngineMode,
+    OpenVinoTtsEngine,
     create_chunk_engine,
     create_speech_engine,
     inspect_runtime_capabilities,
@@ -121,6 +123,7 @@ class StudioApp:
     def __init__(self, config: AppConfig) -> None:
         self.config = config
         self.repo = StudyRepository(config.paths)
+        self.tts = OpenVinoTtsEngine(config)
 
     def dispatch(self, method: str, raw_url: str, body_bytes: bytes = b"") -> HttpResponse:
         parsed = urlparse(raw_url)
@@ -201,6 +204,15 @@ class StudioApp:
 
         if route == "/api/decks/catalog":
             return HttpResponse.json(HTTPStatus.OK, {"decks": self.repo.list_decks_summary()})
+
+        if route == "/api/tts/voices":
+            return HttpResponse.json(
+                HTTPStatus.OK,
+                {
+                    "available": self.tts.is_available(),
+                    "voices": list(VOICE_CATALOG),
+                },
+            )
 
         if route == "/api/curriculum":
             deck_id = query.get("deck", [DEFAULT_CURRICULUM_DECK])[0] or DEFAULT_CURRICULUM_DECK
@@ -554,6 +566,36 @@ class StudioApp:
                 raise ValueError(f"Unknown folder target: {target}")
             _open_local_directory(chosen)
             return HttpResponse.json(HTTPStatus.OK, {"opened": chosen.as_posix()})
+
+        if route == "/api/tts/speak":
+            text = str(body.get("text") or "").strip()
+            voice = str(body.get("voice") or "af_heart").strip()
+            speed = float(body.get("speed") or 1.0)
+            wav_bytes = self.tts.synthesize_wav(text, voice_id=voice, speed=speed)
+            return HttpResponse(
+                status=HTTPStatus.OK,
+                body=wav_bytes,
+                content_type="audio/wav",
+                headers={"Cache-Control": "no-store"},
+            )
+
+        if route == "/api/tts/dialogue":
+            line_a = str(body.get("line_a") or "").strip()
+            line_b = str(body.get("line_b") or "").strip()
+            voice = str(body.get("voice") or "af_heart").strip()
+            speed = float(body.get("speed") or 1.0)
+            wav_bytes = self.tts.synthesize_dialogue_wav(
+                line_a,
+                line_b,
+                voice_id=voice,
+                speed=speed,
+            )
+            return HttpResponse(
+                status=HTTPStatus.OK,
+                body=wav_bytes,
+                content_type="audio/wav",
+                headers={"Cache-Control": "no-store"},
+            )
 
         if route == "/api/guard/blocklist":
             raw_content = str(body.get("content") or "")

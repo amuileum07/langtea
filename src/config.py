@@ -8,6 +8,7 @@ from pathlib import Path
 
 DEFAULT_LLM_REPO = "OpenVINO/Qwen3-4B-int4-ov"
 DEFAULT_STT_REPO = "OpenVINO/whisper-small-fp16-ov"
+DEFAULT_TTS_REPO = "OpenVINO/Kokoro-82M-int8-ov"
 
 BLOCKLIST_TEMPLATE = """\
 # LangTea Personal Blocklist (Strictly Local - Git Ignored)
@@ -33,6 +34,8 @@ inspired by the user's input text, while strictly obeying copyright and privacy 
    - "example": newly written present/general example sentence using the chunk
    - "drill_past": newly written past-tense sentence using the chunk
    - "drill_question": newly written open-ended speaking question using the chunk
+   - "dialogue_a": short natural line spoken by speaker A setting up a real situation
+   - "dialogue_b": short natural reply by speaker B using the chunk
 """
 
 
@@ -100,6 +103,10 @@ class WorkspacePaths:
         return self.private_dir / "ov_cache"
 
     @property
+    def tts_cache_dir(self) -> Path:
+        return self.private_dir / "tts_cache"
+
+    @property
     def blocklist_path(self) -> Path:
         return self.private_dir / "blocklist.txt"
 
@@ -117,6 +124,11 @@ class WorkspacePaths:
         env_path = os.environ.get("LANGTEA_STT_MODEL")
         return Path(env_path).expanduser().resolve() if env_path else self.models_dir / "stt"
 
+    @property
+    def tts_model_dir(self) -> Path:
+        env_path = os.environ.get("LANGTEA_TTS_MODEL")
+        return Path(env_path).expanduser().resolve() if env_path else self.models_dir / "tts"
+
     def ensure_dirs(self) -> None:
         """Create required public and private directories and initialize blocklist template."""
         for directory in (
@@ -128,6 +140,7 @@ class WorkspacePaths:
             self.bundles_dir,
             self.exports_dir,
             self.ov_cache_dir,
+            self.tts_cache_dir,
             self.models_dir,
         ):
             directory.mkdir(parents=True, exist_ok=True)
@@ -149,6 +162,10 @@ class AppConfig:
     stt_repo_id: str = field(
         default_factory=lambda: os.environ.get("LANGTEA_STT_REPO", DEFAULT_STT_REPO)
     )
+    tts_repo_id: str = field(
+        default_factory=lambda: os.environ.get("LANGTEA_TTS_REPO", DEFAULT_TTS_REPO)
+    )
+    tts_device: str = field(default_factory=lambda: os.environ.get("LANGTEA_TTS_DEVICE", "CPU"))
     max_new_tokens: int = 900
 
     @classmethod
