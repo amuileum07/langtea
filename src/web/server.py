@@ -20,6 +20,12 @@ from urllib.parse import parse_qs, urlparse
 
 from src.audio import load_wav_bytes
 from src.config import AppConfig
+from src.curriculum import (
+    DIFFICULTY_PRESETS,
+    build_paced_curriculum,
+    load_progress_state,
+    save_progress_state,
+)
 from src.engines import (
     EngineMode,
     create_chunk_engine,
@@ -42,6 +48,8 @@ from src.ingest import ingest_source
 from src.parser import render_chunk_markdown
 from src.repository import GuardViolationError, StudyRepository
 from src.schemas import (
+    DEFAULT_CURRICULUM_DECK,
+    USER_NOTES_DECK,
     VALID_TRANSCRIPT_KINDS,
     ChunkDocument,
     ChunkItem,
@@ -50,7 +58,7 @@ from src.schemas import (
 )
 
 STATIC_DIR = Path(__file__).resolve().parent / "static"
-MAX_BODY_BYTES = 32 * 1024 * 1024  # 32 MB max for local WAV uploads
+MAX_BODY_BYTES = 32 * 1024 * 1024
 
 
 @dataclass(slots=True)
@@ -81,10 +89,16 @@ def _parse_doc_payload(payload: dict[str, Any]) -> ChunkDocument:
     else:
         tags = [str(t).strip() for t in raw_tags if str(t).strip()]
 
+    deck = str(payload.get("deck") or USER_NOTES_DECK).strip() or USER_NOTES_DECK
+    raw_day = payload.get("day")
+    day = int(raw_day) if raw_day not in (None, "") else None
+
     return ChunkDocument(
+        deck=deck,
         date=str(payload.get("date") or dt_date.today().isoformat()).strip(),
         week=max(1, int(payload.get("week") or 1)),
-        topic=str(payload.get("topic") or "Study Session").strip(),
+        day=day,
+        topic=str(payload.get("topic") or "Study Notes").strip(),
         tags=tags,
         chunks=chunks,
     )
@@ -102,7 +116,7 @@ def _open_local_directory(folder: Path) -> None:
 
 
 class StudioApp:
-    """Pure Python request router for LangTea Studio."""
+    """Pure Python request router for LangTea."""
 
     def __init__(self, config: AppConfig) -> None:
         self.config = config
@@ -166,6 +180,7 @@ class StudioApp:
         if route == "/api/status":
             docs = [doc for _, doc in self.repo.load_chunk_documents()]
             transcripts = self.repo.load_transcripts()
+            prog = load_progress_state(self.repo.progress_path)
             guard_audit = audit_public_directory(
                 self.config.paths.study_dir,
                 self.config.paths.blocklist_path,
@@ -175,6 +190,8 @@ class StudioApp:
                 {
                     "capabilities": inspect_runtime_capabilities(self.config),
                     "stats": compute_study_stats(docs),
+                    "decks": self.repo.list_decks_summary(),
+                    "learned_count": len(prog.learned_chunks or set()),
                     "transcript_count": len(transcripts),
                     "guard_passed": guard_audit.passed,
                     "guard_errors": guard_audit.error_count,
@@ -182,18 +199,50 @@ class StudioApp:
                 },
             )
 
+        if route == "/api/decks/catalog":
+            return HttpResponse.json(HTTPStatus.OK, {"decks": self.repo.list_decks_summary()})
+
+        if route == "/api/curriculum":
+            deck_id = query.get("deck", [DEFAULT_CURRICULUM_DECK])[0] or DEFAULT_CURRICULUM_DECK
+            prog = load_progress_state(self.repo.progress_path)
+            diff_override = query.get("difficulty", [""])[0]
+            custom_override = query.get("custom_daily", [""])[0]
+            if diff_override:
+                prog.difficulty = diff_override
+            if custom_override:
+                prog.custom_daily_chunks = max(1, min(40, int(custom_override)))
+
+            docs = [doc for _, doc in self.repo.load_chunk_documents(deck=deck_id)]
+            plan = build_paced_curriculum(
+                docs,
+                daily_chunks=prog.resolved_daily_chunks(),
+                learned_chunks=prog.learned_chunks,
+            )
+            return HttpResponse.json(
+                HTTPStatus.OK,
+                {
+                    "deck": deck_id,
+                    "difficulty": prog.difficulty,
+                    "custom_daily_chunks": prog.custom_daily_chunks,
+                    **plan,
+                },
+            )
+
         if route == "/api/decks":
+            deck_param = query.get("deck", [""])[0] or None
             week_param = query.get("week", [""])[0]
             week = int(week_param) if week_param else None
             entries = []
             study_root = self.config.paths.study_dir.resolve()
-            for path, doc in self.repo.load_chunk_documents(week=week):
+            for path, doc in self.repo.load_chunk_documents(deck=deck_param, week=week):
                 rel_path = path.resolve().relative_to(study_root).as_posix()
                 entries.append(
                     {
                         "rel_path": rel_path,
+                        "deck": doc.deck,
                         "date": doc.date,
                         "week": doc.week,
+                        "day": doc.day,
                         "topic": doc.topic,
                         "tags": doc.tags,
                         "chunk_count": len(doc.chunks),
@@ -227,18 +276,22 @@ class StudioApp:
             )
 
         if route == "/api/export/anki":
+            deck_param = query.get("deck", [""])[0] or None
             week_param = query.get("week", [""])[0]
             week = int(week_param) if week_param else None
-            docs = [doc for _, doc in self.repo.load_chunk_documents(week=week)]
-            export_anki_file(docs, self.config.paths.exports_dir, week=week)
-            deck_name = f"LangTea::Week{week:02d}" if week is not None else "LangTea"
-            tsv_text, _ = render_anki_tsv(docs, deck_name=deck_name)
-            fname = f"anki_week{week:02d}.tsv" if week is not None else "anki_all.tsv"
+            docs = [doc for _, doc in self.repo.load_chunk_documents(deck=deck_param, week=week)]
+            saved_path, _ = export_anki_file(
+                docs,
+                self.config.paths.exports_dir,
+                deck=deck_param,
+                week=week,
+            )
+            tsv_text, _ = render_anki_tsv(docs, deck_name="LangTea")
             return HttpResponse(
                 status=HTTPStatus.OK,
                 body=tsv_text.encode("utf-8"),
                 content_type="text/tab-separated-values; charset=utf-8",
-                headers={"Content-Disposition": f'attachment; filename="{fname}"'},
+                headers={"Content-Disposition": f'attachment; filename="{saved_path.name}"'},
             )
 
         if route == "/api/guard/audit":
@@ -273,6 +326,53 @@ class StudioApp:
         return HttpResponse.json(HTTPStatus.NOT_FOUND, {"error": "Unknown DELETE endpoint"})
 
     def _handle_post(self, route: str, body: dict[str, Any]) -> HttpResponse:
+        if route == "/api/curriculum/pace":
+            prog = load_progress_state(self.repo.progress_path)
+            difficulty = str(body.get("difficulty") or "standard").strip()
+            if difficulty not in DIFFICULTY_PRESETS and difficulty != "custom":
+                difficulty = "standard"
+            prog.difficulty = difficulty
+            if body.get("custom_daily_chunks") is not None:
+                prog.custom_daily_chunks = max(1, min(40, int(body["custom_daily_chunks"])))
+            save_progress_state(self.repo.progress_path, prog)
+
+            deck_id = str(body.get("deck") or DEFAULT_CURRICULUM_DECK).strip()
+            docs = [doc for _, doc in self.repo.load_chunk_documents(deck=deck_id)]
+            plan = build_paced_curriculum(
+                docs,
+                daily_chunks=prog.resolved_daily_chunks(),
+                learned_chunks=prog.learned_chunks,
+            )
+            return HttpResponse.json(
+                HTTPStatus.OK,
+                {
+                    "deck": deck_id,
+                    "difficulty": prog.difficulty,
+                    "custom_daily_chunks": prog.custom_daily_chunks,
+                    **plan,
+                },
+            )
+
+        if route == "/api/curriculum/progress":
+            prog = load_progress_state(self.repo.progress_path)
+            learned = prog.learned_chunks or set()
+            raw_chunks = body.get("chunks") or []
+            completed = bool(body.get("completed", True))
+            for item in raw_chunks:
+                norm = str(item).strip().lower()
+                if not norm:
+                    continue
+                if completed:
+                    learned.add(norm)
+                else:
+                    learned.discard(norm)
+            prog.learned_chunks = learned
+            save_progress_state(self.repo.progress_path, prog)
+            return HttpResponse.json(
+                HTTPStatus.OK,
+                {"learned_count": len(learned), "completed": completed},
+            )
+
         if route == "/api/extract/preview":
             raw_source = str(body.get("source") or "").strip()
             count = max(1, min(10, int(body.get("count") or 5)))
@@ -292,6 +392,7 @@ class StudioApp:
             engine = create_chunk_engine(self.config, mode=engine_mode)
             items, engine_label = engine.extract_chunks(clean_text, count=count)
             doc = ChunkDocument(
+                deck=USER_NOTES_DECK,
                 date=date_str,
                 week=week,
                 topic=topic,
@@ -395,12 +496,14 @@ class StudioApp:
             )
 
         if route == "/api/export/anki-save":
+            raw_deck = str(body.get("deck") or "").strip() or None
             raw_week = body.get("week")
             week = int(raw_week) if raw_week not in (None, "") else None
-            docs = [doc for _, doc in self.repo.load_chunk_documents(week=week)]
+            docs = [doc for _, doc in self.repo.load_chunk_documents(deck=raw_deck, week=week)]
             saved_path, card_count = export_anki_file(
                 docs,
                 self.config.paths.exports_dir,
+                deck=raw_deck,
                 week=week,
             )
             rel_path = saved_path.resolve().relative_to(self.config.paths.root.resolve()).as_posix()
@@ -473,7 +576,7 @@ class StudioApp:
 
 def _make_handler(app: StudioApp) -> type[BaseHTTPRequestHandler]:
     class LangTeaRequestHandler(BaseHTTPRequestHandler):
-        server_version = "LangTeaStudio/0.2"
+        server_version = "LangTea/0.2"
 
         def log_message(self, format: str, *args: object) -> None:
             _ = (format, args)
@@ -520,7 +623,7 @@ def run_web_ui(
     port: int = 0,
     browser_mode: bool = False,
 ) -> None:
-    """Launch LangTea Studio as a native pywebview desktop app (or browser fallback)."""
+    """Launch LangTea as a native pywebview desktop window (or browser fallback)."""
     chosen_port = port if port > 0 else (8765 if browser_mode else 0)
     server = create_http_server(config, host=host, port=chosen_port)
     actual_port = server.server_address[1]
@@ -538,7 +641,7 @@ def run_web_ui(
             server_thread.start()
             try:
                 webview.create_window(
-                    title="LangTea — Local English Chunk Studio",
+                    title="LangTea",
                     url=url,
                     width=1020,
                     height=820,
@@ -552,11 +655,11 @@ def run_web_ui(
                 server.server_close()
             return
 
-    print(f"LangTea Studio running at {url} (local-only, press Ctrl+C to stop)")
+    print(f"LangTea running at {url} (local-only, press Ctrl+C to stop)")
     webbrowser.open(url)
     try:
         server.serve_forever()
     except KeyboardInterrupt:
-        print("\nStopping LangTea Studio.")
+        print("\nStopping LangTea.")
     finally:
         server.server_close()

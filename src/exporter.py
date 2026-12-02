@@ -76,14 +76,24 @@ def export_anki_file(
     docs: list[ChunkDocument],
     exports_dir: Path,
     *,
+    deck: str | None = None,
     week: int | None = None,
 ) -> tuple[Path, int]:
     """Write an Anki-ready `.tsv` file into `private/exports/`."""
     exports_dir.mkdir(parents=True, exist_ok=True)
-    suffix = f"week{week:02d}" if week is not None else "all"
-    deck_name = f"LangTea::Week{week:02d}" if week is not None else "LangTea"
-    target = exports_dir / f"anki_{suffix}.tsv"
-    content, count = render_anki_tsv(docs, deck_name=deck_name)
+    parts = ["anki"]
+    deck_parts = ["LangTea"]
+    if deck:
+        parts.append(deck)
+        deck_parts.append(deck)
+    if week is not None:
+        parts.append(f"week{week:02d}")
+        deck_parts.append(f"Week{week:02d}")
+    if len(parts) == 1:
+        parts.append("all")
+
+    target = exports_dir / f"{'_'.join(parts)}.tsv"
+    content, count = render_anki_tsv(docs, deck_name="::".join(deck_parts))
     target.write_text(content, encoding="utf-8")
     return target, count
 

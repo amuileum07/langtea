@@ -11,281 +11,331 @@
       <div class="header-top">
         <div class="brand-group">
           <a class="site-title" id="home-title">LangTea</a>
-          <span class="brand-sub">local english chunk studio</span>
         </div>
-        <span class="site-meta" id="runtime-summary">환경 확인 중...</span>
+        <span class="site-meta" id="runtime-summary">확인 중...</span>
       </div>
 
       <nav class="site-nav" aria-label="주요 메뉴">
         <div class="nav-links">
-          <button class="nav-link active" data-view="home">시작 · 공부법</button>
-          <button class="nav-link" data-view="extract">1. 청크 추출</button>
-          <button class="nav-link" data-view="deck">2. 내 청크장</button>
-          <button class="nav-link" data-view="speak">3. 스피킹 전사</button>
-          <button class="nav-link" data-view="export">4. Anki · 교정</button>
+          <button class="nav-link active" data-view="home">안내</button>
+          <button class="nav-link" data-view="deck">1. 청크장</button>
+          <button class="nav-link" data-view="extract">2. 청크 추가</button>
+          <button class="nav-link" data-view="speak">3. 말하기 기록</button>
+          <button class="nav-link" data-view="export">4. 내보내기</button>
         </div>
         <div class="nav-right">
-          <button class="nav-link" data-view="guard">보안 · 모델</button>
+          <button class="nav-link" data-view="guard">설정</button>
           <button class="text-btn quiet" id="theme-toggle" title="화면 테마 전환">테마: 자동</button>
         </div>
       </nav>
     </header>
 
     <main>
-      <!-- 0. HOME / ONBOARDING & STUDY GUIDE (첫 화면) -->
+      <!-- 0. HOME / GUIDE -->
       <section class="view-panel active" id="view-home">
-        <h1>영어 청크(Chunk) 투트랙 학습 스튜디오</h1>
+        <h1>영어 표현 노트, LangTea</h1>
         <p class="page-lead">
-          단어를 낱개로 외우는 대신, 원어민이 통째로 쓰는 <strong>2~6단어 표현 덩어리(청크)</strong>를 뽑아 입에 붙이고 내 발화를 기록하는 로컬 AI 학습 도구입니다.
+          자주 쓰이는 2~6단어 영어 표현(청크)을 입으로 익히고 직접 말해 본 기록을 남기는 로컬 학습 앱입니다. 기본 일상회화 140개 표현이 들어 있어 바로 시작할 수 있습니다.
         </p>
 
         <div class="summary-grid">
           <div class="summary-cell">
-            <div class="summary-label">공개 청크 수</div>
+            <div class="summary-label">전체 청크</div>
             <div class="summary-value" id="stat-chunks">-</div>
           </div>
           <div class="summary-cell">
-            <div class="summary-label">누적 학습 세션</div>
-            <div class="summary-value" id="stat-sessions">-</div>
+            <div class="summary-label">익힌 표현</div>
+            <div class="summary-value" id="stat-learned">-</div>
           </div>
           <div class="summary-cell">
-            <div class="summary-label">비공개 발화 기록</div>
+            <div class="summary-label">말하기 기록</div>
             <div class="summary-value" id="stat-transcripts">-</div>
           </div>
           <div class="summary-cell">
-            <div class="summary-label">로컬 AI 엔진</div>
+            <div class="summary-label">로컬 모델</div>
             <div class="summary-value" id="stat-ai">-</div>
           </div>
         </div>
 
-        <h2 class="lined" style="margin-top: 0">어떻게 공부하나요? (하루 30분 4단계 루틴)</h2>
+        <h2 class="lined" style="margin-top: 0">어떻게 공부하나요</h2>
         <p class="muted" style="font-size: 0.93rem">
-          상단 메뉴의 <strong>1번부터 4번 순서대로</strong> 진행하면 인풋(읽기·듣기)이 자연스럽게 아웃풋(말하기·장기기억)으로 연결됩니다.
+          단어를 낱개로 외우기보다 자주 쓰이는 표현 묶음을 평서문·과거형·질문 세 가지로 입에 붙이는 순서로 구성했습니다.
         </p>
 
         <div class="step-grid">
           <div class="step-card">
             <div class="step-body">
-              <span class="step-num">STEP 1 · 인풋 → 내 표현 만들기 (오후)</span>
-              <h3>읽거나 들은 영어에서 핵심 청크 5개 추출</h3>
+              <span class="step-num">01 · 기본 청크장 또는 내 노트 고르기</span>
+              <h3>난이도에 맞춰 하루 분량을 정하고 입으로 연습하기</h3>
               <p class="step-desc">
-                영어 기사, 원서 문단, 또는 유튜브 URL을 넣으면 로컬 AI가 원문을 베끼지 않고 <strong>실용 청크 + 3종 드릴 예문(평서문 · 과거형 · 질문형)</strong>을 새로 만들어 줍니다.
+                <strong>기본 일상회화(140개)</strong> 청크장에서 난이도를 고르면 1주 압축부터 7주 여유 과정까지 기간이 자동 조절됩니다. '영어 가리기'를 켜고 뜻만 본 채 먼저 말해 보세요.
               </p>
             </div>
-            <button class="btn btn-primary jump-btn" data-jump="extract">1. 청크 추출 →</button>
+            <button class="btn btn-primary jump-btn" data-jump="deck">청크장 열기</button>
           </div>
 
           <div class="step-card">
             <div class="step-body">
-              <span class="step-num">STEP 2 · 입 밖으로 인출 훈련 (FSI 드릴)</span>
-              <h3>한국어 뜻과 질문만 보고 3초 안에 입으로 말하기</h3>
+              <span class="step-num">02 · 읽고 들은 내용에서 표현 추가</span>
+              <h3>기사·원서·유튜브 자막에서 새 청크 뽑기</h3>
               <p class="step-desc">
-                내 청크장에서 <strong>'암기 드릴 모드(영어 가리기)'</strong>를 켜세요. 눈으로만 읽지 말고 뜻과 질문에 맞춰 소리 내어 문장을 말한 뒤 클릭해서 정답을 확인합니다.
+                평소 읽은 영어 글이나 유튜브 링크를 넣으면 쓸 만한 표현과 새 예문 세 문장을 추려 '내 추출 노트'에 저장합니다.
               </p>
             </div>
-            <button class="btn jump-btn" data-jump="deck">2. 내 청크장 →</button>
+            <button class="btn jump-btn" data-jump="extract">청크 추가</button>
           </div>
 
           <div class="step-card">
             <div class="step-body">
-              <span class="step-num">STEP 3 · 요약 스피킹 및 음성 전사 (1~3분)</span>
-              <h3>오늘 배운 청크를 섞어 자유롭게 말하고 받아적기</h3>
+              <span class="step-num">03 · 요약 발화</span>
+              <h3>배운 표현을 넣어 1~3분간 말해 보기</h3>
               <p class="step-desc">
-                익힌 청크 중 2~3개를 의식적으로 사용해 오늘 읽은 내용이나 생각을 영어로 말해보세요. 로컬 Whisper가 전사하며 <strong>내 PC(<code>private/</code>)에만 비공개 보관</strong>됩니다.
+                오늘 익힌 표현을 두세 개 섞어서 일상이나 읽은 내용을 소리 내어 말해 보세요. 마이크로 녹음하면 로컬 모델이 텍스트로 받아적습니다.
               </p>
             </div>
-            <button class="btn jump-btn" data-jump="speak">3. 스피킹 전사 →</button>
+            <button class="btn jump-btn" data-jump="speak">말하기 기록</button>
           </div>
 
           <div class="step-card">
             <div class="step-body">
-              <span class="step-num">STEP 4 · 저녁 첨삭 &amp; Anki 복습 카드 저장</span>
-              <h3>개인정보 마스킹 교정 번들 &amp; Anki 단어장 생성</h3>
+              <span class="step-num">04 · 복습 및 첨삭</span>
+              <h3>Anki 카드 저장 및 첨삭용 텍스트 복사</h3>
               <p class="step-desc">
-                저녁에는 오늘의 청크와 내 발화를 묶은 <strong>교정 프롬프트</strong>(개인정보 자동 가림)로 AI 첨삭을 받고, 주간 청크는 <strong>Anki 파일(<code>.tsv</code>)</strong>로 저장해 복습합니다.
+                청크장은 Anki 파일(<code>.tsv</code>)로 만들어 복습하고, 말하기 기록은 텍스트로 묶어 외부 AI에 문장 교정을 맡길 수 있습니다.
               </p>
             </div>
-            <button class="btn jump-btn" data-jump="export">4. Anki · 교정 →</button>
+            <button class="btn jump-btn" data-jump="export">내보내기</button>
           </div>
         </div>
 
-        <h2 class="lined">데이터 저장 위치 안내 (공개 vs 비공개 완전 분리)</h2>
+        <h2 class="lined">저장 폴더 구분</h2>
         <div class="scope-grid">
           <div class="flat-box" style="margin-bottom: 0">
-            <span class="box-step-title">GITHUB 공유 안전 · study/ 폴더</span>
-            <h3>공개 청크장 (<code>study/</code>)</h3>
+            <span class="box-step-title">study/</span>
+            <h3>공유용 청크장</h3>
             <p class="muted" style="font-size: 0.9rem; margin-bottom: 0">
-              원문 복붙(저작권)과 이메일·전화번호·금지어(개인정보) 검사를 통과한 <strong>순수 영어 청크 및 합성 예문</strong>만 저장되어 남들도 쉽게 학습을 시작할 수 있습니다.
+              출처 원문이나 개인정보 없이 작성된 표현과 예문만 마크다운(<code>.md</code>)으로 저장됩니다. 그대로 GitHub에 올려 두어도 안전합니다.
             </p>
           </div>
           <div class="flat-box" style="margin-bottom: 0">
-            <span class="box-step-title">내 PC 전용 격리 · private/ 폴더</span>
-            <h3>비공개 개인 기록 (<code>private/</code>)</h3>
+            <span class="box-step-title">private/</span>
+            <h3>로컬 전용 기록</h3>
             <p class="muted" style="font-size: 0.9rem; margin-bottom: 0">
-              내 목소리 녹음, 자유 발화 전사본, 붙여넣은 원문, AI 교정 번들, 개인 금지어 사전(<code>blocklist.txt</code>)은 <code>.gitignore</code>로 차단되어 <strong>절대 Git에 올라가지 않습니다.</strong>
+              녹음한 음성, 말하기 전사본, 진도 기록, 첨삭용 프롬프트, 제외 단어 목록(<code>blocklist.txt</code>)이 보관되며 Git에서 제외됩니다.
             </p>
           </div>
         </div>
       </section>
 
-      <!-- 1. EXTRACT VIEW (1. 청크 추출) -->
-      <section class="view-panel" id="view-extract">
-        <h1>1. 청크 추출하기</h1>
-        <p class="page-lead">
-          읽은 영어 텍스트나 유튜브 자막에서 재사용 가치가 높은 2~6단어 관용 청크와 드릴 예문을 만듭니다.
-        </p>
-        <div class="scope-line">
-          <span>저장 위치: <strong>study/weekXX/</strong> (검수 통과본만 저장 · 입력 원문은 폐기됨)</span>
-          <button class="text-btn quiet jump-btn" data-jump="guard">개인 금지어 설정 →</button>
-        </div>
-
-        <div class="flat-box">
-          <span class="box-step-title">① 저장할 주차 및 제목 설정</span>
-          <div class="field-row">
-            <div>
-              <label class="field-label" for="ext-date">학습 날짜</label>
-              <input type="date" id="ext-date" />
-            </div>
-            <div>
-              <label class="field-label" for="ext-week">주차 (Week)</label>
-              <input type="number" id="ext-week" min="1" max="52" value="1" />
-            </div>
-            <div>
-              <label class="field-label" for="ext-count">추출 개수</label>
-              <input type="number" id="ext-count" min="1" max="10" value="5" />
-            </div>
-            <div>
-              <label class="field-label" for="ext-engine">추론 엔진</label>
-              <select id="ext-engine">
-                <option value="auto">자동 (로컬 OpenVINO 우선)</option>
-                <option value="openvino">OpenVINO 고정 (GPU/NPU)</option>
-                <option value="heuristic">빠른 오프라인 추천 청크</option>
-              </select>
-            </div>
-          </div>
-          <div class="field-row" style="margin-bottom: 0">
-            <div>
-              <label class="field-label" for="ext-topic">노트 제목 (비워두면 자동 생성)</label>
-              <input type="text" id="ext-topic" placeholder="예: Deep Work and Morning Focus" />
-            </div>
-            <div>
-              <label class="field-label" for="ext-tags">태그 (쉼표로 구분)</label>
-              <input type="text" id="ext-tags" placeholder="예: focus, routine" />
-            </div>
-          </div>
-        </div>
-
-        <div class="flat-box">
-          <span class="box-step-title">② 영어 인풋 입력 (원문 문장은 절대 Git에 저장되지 않습니다)</span>
-          <textarea
-            id="ext-source"
-            rows="6"
-            placeholder="영어 기사·원서 문단을 붙여넣거나, 로컬 파일 경로(.txt, .vtt) 또는 유튜브 URL(https://...)을 입력하세요."
-          ></textarea>
-          <div class="util-bar" style="margin: 0.75rem 0 0">
-            <button class="btn btn-primary" id="run-extract-btn">로컬 AI로 청크 추출하기</button>
-            <button class="btn" id="new-manual-chunk-btn">+ 빈 양식에 직접 청크 작성</button>
-          </div>
-        </div>
-
-        <div id="extract-status"></div>
-
-        <div id="extract-preview-area" style="display: none">
-          <h2 class="lined">③ 추출 결과 검수 및 내 청크장 저장</h2>
-          <p class="muted" style="font-size: 0.9rem">
-            표현이나 예문을 자유롭게 다듬을 수 있습니다. 개인정보나 원문 복붙이 없어야 아래 저장 버튼이 활성화됩니다.
-          </p>
-          <div id="guard-live-banner" class="status-line"></div>
-          <div id="editable-chunks-list"></div>
-          <div class="util-bar">
-            <button class="btn" id="add-chunk-row-btn">+ 청크 칸 추가</button>
-            <button class="btn btn-primary" id="save-public-deck-btn">검수 완료 · 내 청크장(study/)에 저장</button>
-          </div>
-        </div>
-      </section>
-
-      <!-- 2. DECK VIEW (2. 내 청크장) -->
+      <!-- 1. DECK VIEW (청크장: 기본 일상회화 + 내 추출 노트) -->
       <section class="view-panel" id="view-deck">
         <div id="deck-list-pane">
-          <h1>2. 내 청크장 (암기 · 말하기 드릴)</h1>
+          <h1>청크장</h1>
           <p class="page-lead">
-            <code>study/</code> 폴더에 저장된 학습 청크 목록입니다. 항목을 클릭해 <strong>암기 드릴 모드</strong>로 입말 연습을 시작하세요.
+            기본 탑재된 일상회화 코스를 난이도에 맞춰 공부하거나, 직접 추출한 표현 노트를 열람합니다.
           </p>
 
-          <div class="util-bar spread">
-            <div class="util-bar" style="margin-bottom: 0">
-              <label class="mono muted" for="week-filter">주차 선택:</label>
-              <select id="week-filter" style="width: auto; padding: 0.3rem 0.6rem">
-                <option value="">전체 주차 보기</option>
-              </select>
-            </div>
-            <div class="util-bar" style="margin-bottom: 0">
-              <button class="text-btn quiet open-dir-btn" data-dir="study">study/ 폴더 열기</button>
-              <button class="btn btn-primary" id="go-extract-btn">+ 새 청크 추출하기</button>
-            </div>
+          <div class="deck-switcher" role="tablist">
+            <button class="deck-tab active" data-deck="basic-conversation" id="tab-deck-basic">
+              기본 일상회화
+            </button>
+            <button class="deck-tab" data-deck="my-notes" id="tab-deck-notes">
+              내 추출 노트
+            </button>
           </div>
 
-          <ul class="post-list" id="deck-list"></ul>
+          <!-- A. 기본 일상회화 (난이도 · 기간 조절 가능) -->
+          <div id="curriculum-pane">
+            <div class="pace-box">
+              <div class="field-row" style="margin-bottom: 0.5rem; align-items: end">
+                <div>
+                  <label class="field-label" for="pace-select">난이도 · 학습 기간 선택</label>
+                  <select id="pace-select">
+                    <option value="easy">입문 · 여유 — 하루 3개 (7주 / 47일)</option>
+                    <option value="light">초급 · 완만 — 하루 4개 (5주 / 35일)</option>
+                    <option value="standard" selected>표준 · 기본 — 하루 5개 (4주 / 28일)</option>
+                    <option value="intensive">중급 · 집중 — 하루 7개 (3주 / 20일)</option>
+                    <option value="fast">고급 · 단기 — 하루 10개 (2주 / 14일)</option>
+                    <option value="sprint">복습 · 압축 — 하루 20개 (1주 / 7일)</option>
+                    <option value="custom">직접 설정 (하루 개수 입력)</option>
+                  </select>
+                </div>
+                <div id="custom-pace-wrap" style="display: none; max-width: 150px">
+                  <label class="field-label" for="custom-daily-input">하루 개수 (1~40)</label>
+                  <input type="number" id="custom-daily-input" min="1" max="40" value="5" />
+                </div>
+                <div style="max-width: 160px">
+                  <label class="field-label" for="curr-week-filter">주차 보기</label>
+                  <select id="curr-week-filter">
+                    <option value="">전체 주차</option>
+                  </select>
+                </div>
+              </div>
+              <div class="pace-summary" id="curr-summary-line">계산 중...</div>
+            </div>
+
+            <ul class="post-list" id="curr-session-list"></ul>
+          </div>
+
+          <!-- B. 내 추출 노트 -->
+          <div id="user-notes-pane" style="display: none">
+            <div class="util-bar spread">
+              <div class="util-bar" style="margin-bottom: 0">
+                <label class="mono muted" for="week-filter">주차:</label>
+                <select id="week-filter" style="width: auto; padding: 0.3rem 0.6rem">
+                  <option value="">전체</option>
+                </select>
+              </div>
+              <div class="util-bar" style="margin-bottom: 0">
+                <button class="text-btn quiet open-dir-btn" data-dir="study">study/ 폴더 열기</button>
+                <button class="btn btn-primary" id="go-extract-btn">+ 새 청크 추가</button>
+              </div>
+            </div>
+            <ul class="post-list" id="deck-list"></ul>
+          </div>
         </div>
 
+        <!-- 상세 학습 화면 (커리큘럼 일차 & 내 추출 노트 공용) -->
         <article id="deck-detail-pane" style="display: none">
           <div class="util-bar spread">
-            <button class="text-btn" id="back-to-list-btn">← 청크장 목록으로</button>
+            <button class="text-btn" id="back-to-list-btn">← 목록으로</button>
             <div class="util-bar" style="margin-bottom: 0">
-              <button class="btn btn-primary" id="toggle-drill-btn">암기 드릴 모드 (영어 가리기): 꺼짐</button>
-              <button class="btn" id="toggle-raw-md-btn">.md 원문 보기</button>
-              <button class="text-btn quiet" id="delete-deck-btn">이 노트 삭제</button>
+              <button class="btn btn-primary" id="toggle-drill-btn">영어 가리기: 끔</button>
+              <button class="btn" id="toggle-complete-btn" style="display: none">완료 표시</button>
+              <button class="btn" id="toggle-raw-md-btn">.md 원문</button>
+              <button class="text-btn quiet" id="delete-deck-btn">삭제</button>
             </div>
           </div>
 
           <h1 id="detail-topic"></h1>
           <div class="mono muted" id="detail-meta" style="margin-bottom: 1.2rem"></div>
 
-          <div class="status-line ok" id="drill-hint" style="display: none">
-            드릴 모드 실행 중 — 한국어 뜻과 영어 질문(question)만 보고 소리 내어 문장을 말한 뒤, 각 항목을 클릭해 정답을 확인하세요.
+          <div class="status-line" id="drill-hint" style="display: none">
+            한국어 뜻과 질문만 보고 문장을 소리 내어 말한 뒤, 항목을 클릭해 가려진 표현을 확인하세요.
           </div>
 
           <div id="detail-chunks"></div>
           <pre id="detail-raw-md" style="display: none"></pre>
+
+          <div class="util-bar spread" id="curr-day-nav" style="display: none; margin-top: 1.8rem">
+            <button class="btn" id="prev-day-btn">← 이전 일차</button>
+            <button class="btn" id="next-day-btn">다음 일차 →</button>
+          </div>
         </article>
       </section>
 
-      <!-- 3. SPEAK VIEW (3. 스피킹 전사 - 비공개) -->
-      <section class="view-panel" id="view-speak">
-        <h1>3. 스피킹 녹음 · 음성 전사</h1>
+      <!-- 2. EXTRACT VIEW -->
+      <section class="view-panel" id="view-extract">
+        <h1>청크 추가</h1>
         <p class="page-lead">
-          오늘 익힌 청크를 활용해 1~3분간 요약 스피킹(Retelling)을 녹음하고 로컬 Whisper로 받아적습니다.
+          영어 텍스트나 유튜브 자막에서 자주 쓰이는 2~6단어 표현과 예문을 추려 '내 추출 노트'에 추가합니다.
         </p>
         <div class="scope-line">
-          <span>저장 위치: <strong>private/transcripts/</strong> (내 PC 전용 · Git 업로드 완전 차단)</span>
-          <button class="text-btn quiet open-dir-btn" data-dir="transcripts">비공개 폴더 열기</button>
+          <span>저장 경로: <code>study/my-notes/weekXX/</code> (입력한 원문은 저장되지 않음)</span>
+          <button class="text-btn quiet jump-btn" data-jump="guard">제외 단어 설정</button>
+        </div>
+
+        <div class="flat-box">
+          <span class="box-step-title">1. 노트 정보</span>
+          <div class="field-row">
+            <div>
+              <label class="field-label" for="ext-date">날짜</label>
+              <input type="date" id="ext-date" />
+            </div>
+            <div>
+              <label class="field-label" for="ext-week">주차</label>
+              <input type="number" id="ext-week" min="1" max="52" value="1" />
+            </div>
+            <div>
+              <label class="field-label" for="ext-count">개수</label>
+              <input type="number" id="ext-count" min="1" max="10" value="5" />
+            </div>
+            <div>
+              <label class="field-label" for="ext-engine">추론 방식</label>
+              <select id="ext-engine">
+                <option value="auto">자동 (OpenVINO 우선)</option>
+                <option value="openvino">OpenVINO 모델</option>
+                <option value="heuristic">기본 내장 표현</option>
+              </select>
+            </div>
+          </div>
+          <div class="field-row" style="margin-bottom: 0">
+            <div>
+              <label class="field-label" for="ext-topic">제목 (비워두면 자동 입력)</label>
+              <input type="text" id="ext-topic" placeholder="예: Morning Focus" />
+            </div>
+            <div>
+              <label class="field-label" for="ext-tags">태그 (쉼표 구분)</label>
+              <input type="text" id="ext-tags" placeholder="예: focus, routine" />
+            </div>
+          </div>
+        </div>
+
+        <div class="flat-box">
+          <span class="box-step-title">2. 원문 텍스트 또는 링크</span>
+          <textarea
+            id="ext-source"
+            rows="6"
+            placeholder="영어 본문을 붙여넣거나 로컬 파일 경로(.txt, .vtt), 유튜브 URL을 입력하세요."
+          ></textarea>
+          <div class="util-bar" style="margin: 0.75rem 0 0">
+            <button class="btn btn-primary" id="run-extract-btn">청크 추출</button>
+            <button class="btn" id="new-manual-chunk-btn">+ 직접 입력</button>
+          </div>
+        </div>
+
+        <div id="extract-status"></div>
+
+        <div id="extract-preview-area" style="display: none">
+          <h2 class="lined">3. 내용 확인 및 저장</h2>
+          <p class="muted" style="font-size: 0.9rem">
+            문장을 다듬은 뒤 저장하세요. 개인정보나 원문 중복이 감지되면 저장 전에 알려줍니다.
+          </p>
+          <div id="guard-live-banner" class="status-line"></div>
+          <div id="editable-chunks-list"></div>
+          <div class="util-bar">
+            <button class="btn" id="add-chunk-row-btn">+ 항목 추가</button>
+            <button class="btn btn-primary" id="save-public-deck-btn">내 추출 노트에 저장</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- 3. SPEAK VIEW -->
+      <section class="view-panel" id="view-speak">
+        <h1>말하기 기록</h1>
+        <p class="page-lead">
+          배운 표현을 써서 자유롭게 말해 보고 텍스트로 받아적습니다.
+        </p>
+        <div class="scope-line">
+          <span>저장 경로: <code>private/transcripts/</code> (Git 제외 · 로컬에만 보관됨)</span>
+          <button class="text-btn quiet open-dir-btn" data-dir="transcripts">폴더 열기</button>
         </div>
 
         <div class="field-row">
           <div>
-            <label class="field-label" for="spk-date">발화 날짜</label>
+            <label class="field-label" for="spk-date">날짜</label>
             <input type="date" id="spk-date" />
           </div>
           <div>
-            <label class="field-label" for="spk-kind">발화 유형</label>
+            <label class="field-label" for="spk-kind">분류</label>
             <select id="spk-kind">
-              <option value="retelling">retelling (읽은 내용 요약 말하기)</option>
-              <option value="diagnostic">diagnostic (학습 전 진단 말하기)</option>
-              <option value="weekly_review">weekly_review (주간 총정리 말하기)</option>
-              <option value="free">free (자유 주제 스피킹)</option>
+              <option value="retelling">요약 말하기 (retelling)</option>
+              <option value="diagnostic">진단 말하기 (diagnostic)</option>
+              <option value="weekly_review">주간 복습 (weekly_review)</option>
+              <option value="free">자유 주제 (free)</option>
             </select>
           </div>
         </div>
 
         <div class="flat-box">
-          <span class="box-step-title">방법 A · 마이크로 바로 말하고 로컬 AI 전사하기</span>
+          <span class="box-step-title">음성 녹음 및 파일 불러오기</span>
           <div class="util-bar" style="margin-bottom: 0.7rem">
-            <button class="btn btn-primary" id="rec-start-btn">마이크 녹음 시작</button>
-            <button class="btn" id="rec-stop-btn" disabled>녹음 마치고 전사하기</button>
-            <span class="mono muted" id="rec-timer">대기 중 (00:00)</span>
+            <button class="btn btn-primary" id="rec-start-btn">녹음 시작</button>
+            <button class="btn" id="rec-stop-btn" disabled>녹음 완료 · 받아적기</button>
+            <span class="mono muted" id="rec-timer">00:00</span>
           </div>
           <div style="border-top: 1px solid var(--border-color); padding-top: 0.75rem">
-            <label class="field-label" for="wav-upload-input">방법 B · 녹음해 둔 .wav 오디오 파일 불러오기</label>
+            <label class="field-label" for="wav-upload-input">또는 .wav 파일 선택</label>
             <input type="file" id="wav-upload-input" accept=".wav,audio/wav" />
           </div>
         </div>
@@ -293,94 +343,99 @@
         <div id="speak-status"></div>
 
         <div class="flat-box">
-          <span class="box-step-title">직접 스피킹 메모 남기기 / 전사 결과 다듬어 저장</span>
+          <span class="box-step-title">텍스트 직접 기록</span>
           <textarea
             id="manual-transcript-text"
             rows="4"
-            placeholder="방금 전사된 문장이 여기에 표시되며, 직접 수정하거나 타이핑해 비공개 기록으로 추가 저장할 수도 있습니다."
+            placeholder="받아적힌 결과가 여기에 표시됩니다. 직접 내용을 적어 저장할 수도 있습니다."
           ></textarea>
           <div class="util-bar" style="margin: 0.65rem 0 0">
-            <button class="btn" id="save-manual-transcript-btn">텍스트로 비공개 기록 저장</button>
+            <button class="btn" id="save-manual-transcript-btn">기록 저장</button>
           </div>
         </div>
 
-        <h2 class="lined">내 비공개 발화 기록 (private/transcripts/)</h2>
+        <h2 class="lined">최근 기록</h2>
         <ul class="post-list" id="transcript-list"></ul>
       </section>
 
-      <!-- 4. EXPORT VIEW (4. Anki · 교정) -->
+      <!-- 4. EXPORT VIEW -->
       <section class="view-panel" id="view-export">
-        <h1>4. Anki 단어장 &amp; 저녁 AI 교정 번들</h1>
+        <h1>내보내기</h1>
         <p class="page-lead">
-          누적된 청크를 Anki 암기 카드로 내보내거나, 저녁 복습 시간에 클라우드 AI에게 첨삭받을 프롬프트를 만듭니다.
+          청크장을 Anki 카드 파일로 저장하거나, 외부 AI 첨삭용 텍스트를 만듭니다.
         </p>
 
         <div class="flat-box">
-          <span class="box-step-title">기능 A · 주간 Anki 암기 카드 파일(.tsv) 생성</span>
-          <h3>Anki 바로 가져오기용 카드 만들기</h3>
+          <span class="box-step-title">Anki 카드 (.tsv)</span>
+          <h3>Anki 가져오기용 파일 만들기</h3>
           <p class="muted" style="font-size: 0.9rem">
-            앞면에는 <strong>뜻 + 스피킹 질문</strong>, 뒷면에는 <strong>목표 청크 + 평서/과거 예문</strong>이 배치됩니다. 생성 후 Anki에서 <code>파일 → 가져오기(Import)</code>로 생성된 <code>.tsv</code> 파일을 선택하면 바로 등록됩니다.
+            생성된 <code>.tsv</code> 파일을 Anki의 <code>파일 → 가져오기</code>에서 선택하면 앞면(뜻·질문)과 뒷면(표현·예문)이 자동으로 등록됩니다.
           </p>
           <div class="util-bar" style="margin-bottom: 0">
+            <select id="export-deck-select" style="width: 190px">
+              <option value="basic-conversation">기본 일상회화</option>
+              <option value="my-notes">내 추출 노트</option>
+              <option value="">전체 청크장</option>
+            </select>
             <input
               type="number"
               id="export-week-input"
-              placeholder="전체 주차 (또는 숫자 입력)"
+              placeholder="전체 주차 (또는 숫자)"
               min="1"
-              style="width: 210px"
+              style="width: 175px"
             />
-            <button class="btn btn-primary" id="save-anki-btn">Anki .tsv 파일 생성</button>
+            <button class="btn btn-primary" id="save-anki-btn">파일 생성</button>
             <button class="btn open-dir-btn" data-dir="exports">저장 폴더 열기</button>
           </div>
           <div id="anki-export-status"></div>
         </div>
 
         <div class="flat-box">
-          <span class="box-step-title">기능 B · 저녁 클라우드 AI 첨삭 프롬프트 번들</span>
-          <h3>오늘의 청크 + 내 발화 기록 묶기 (개인정보 자동 가림)</h3>
+          <span class="box-step-title">문장 교정용 텍스트</span>
+          <h3>오늘의 청크 + 말하기 기록 묶기</h3>
           <p class="muted" style="font-size: 0.9rem">
-            선택한 날짜의 목표 청크와 내가 녹음한 스피킹 전사본을 합쳐 첨삭 요청 프롬프트로 만들어 줍니다. 이메일·전화번호·개인 금지어(<code>blocklist.txt</code>)는 자동으로 <code>[REDACTED]</code> 마스킹됩니다.
+            선택한 날짜의 청크와 말하기 기록을 합쳐서 클립보드에 복사할 수 있게 정리합니다. 이메일, 전화번호, 제외 단어에 등록한 표현은 가려집니다.
           </p>
           <div class="util-bar">
             <input type="date" id="bundle-date-input" style="width: 175px" />
-            <button class="btn btn-primary" id="generate-bundle-btn">첨삭 프롬프트 생성</button>
-            <button class="btn" id="copy-bundle-btn" disabled>클립보드에 복사</button>
+            <button class="btn btn-primary" id="generate-bundle-btn">텍스트 만들기</button>
+            <button class="btn" id="copy-bundle-btn" disabled>복사</button>
           </div>
           <div id="bundle-status"></div>
           <pre id="bundle-output" style="display: none"></pre>
         </div>
       </section>
 
-      <!-- 5. GUARD & SETTINGS VIEW (보안 · 모델) -->
+      <!-- 5. SETTINGS & GUARD VIEW -->
       <section class="view-panel" id="view-guard">
-        <h1>보안 검사 &amp; 로컬 AI 설정</h1>
+        <h1>설정</h1>
         <p class="page-lead">
-          GitHub 공개 폴더(<code>study/</code>)의 개인정보·저작권 안전 상태를 점검하고 내 개인 금지어 사전과 AI 모델을 관리합니다.
+          공개 폴더(<code>study/</code>) 검사와 제외 단어 목록, 로컬 모델 상태를 관리합니다.
         </p>
 
         <div class="flat-box">
-          <span class="box-step-title">1. 공개 청크 폴더(study/) 안전성 전수 검사</span>
+          <span class="box-step-title">공개 폴더 검사</span>
           <div class="util-bar" style="margin-bottom: 0.6rem">
-            <button class="btn btn-primary" id="run-audit-btn">지금 안전 검사 실행</button>
+            <button class="btn btn-primary" id="run-audit-btn">study/ 검사하기</button>
           </div>
-          <div id="audit-result-box" class="status-line" style="margin-bottom: 0">검사 대기 중...</div>
+          <div id="audit-result-box" class="status-line" style="margin-bottom: 0">대기 중...</div>
           <ul id="audit-findings-list" class="chunk-lines" style="margin-top: 0.6rem"></ul>
         </div>
 
         <div class="flat-box">
-          <span class="box-step-title">2. 내 개인 금지어 사전 (private/blocklist.txt · Git 비공개)</span>
+          <span class="box-step-title">제외 단어 목록 (private/blocklist.txt)</span>
           <p class="muted" style="font-size: 0.9rem">
-            본인 이름(한글/영문), 학교, 연구실, 직장, 지인 이름 등을 한 줄에 하나씩 적어 두세요. 공개 청크에 포함될 경우 저장을 막아주고, 저녁 AI 첨삭 번들에서는 자동으로 가려줍니다.
+            이름, 학교, 직장 등 공개 노트에 들어가면 안 되는 단어를 한 줄에 하나씩 적어 두세요. 이 파일은 로컬에만 유지됩니다.
           </p>
           <textarea id="blocklist-editor" class="mono-area" rows="7"></textarea>
           <div class="util-bar" style="margin: 0.65rem 0 0">
-            <button class="btn btn-primary" id="save-blocklist-btn">금지어 사전 저장 및 재검사</button>
+            <button class="btn btn-primary" id="save-blocklist-btn">저장</button>
           </div>
         </div>
 
         <div class="flat-box">
           <div class="util-bar spread" style="margin-bottom: 0.5rem">
-            <span class="box-step-title" style="margin-bottom: 0">3. 로컬 AI 가속 장치 및 모델 상태</span>
+            <span class="box-step-title" style="margin-bottom: 0">로컬 모델 및 장치 상태</span>
             <button class="text-btn quiet open-dir-btn" data-dir="models">models/ 폴더 열기</button>
           </div>
           <ul class="kv-list" id="capabilities-list"></ul>
@@ -389,7 +444,7 @@
     </main>
 
     <footer class="site-footer">
-      <span class="mono">LangTea · 공개 청크: study/ · 개인 음성/기록: private/</span>
+      <span class="mono">LangTea</span>
       <span class="mono" id="footer-stats"></span>
     </footer>
 

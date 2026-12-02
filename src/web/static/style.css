@@ -364,6 +364,55 @@ p {
   opacity: 0.88;
 }
 
+/* Deck Switcher Tabs & Pace Bar */
+.deck-switcher {
+  display: flex;
+  gap: 1.25rem;
+  border-bottom: 1px solid var(--border-color);
+  margin-bottom: 1.25rem;
+}
+
+.deck-tab {
+  background: none;
+  border: none;
+  border-bottom: 2px solid transparent;
+  padding: 0 0 0.55rem;
+  font-family: inherit;
+  font-size: 0.96rem;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.deck-tab:hover {
+  color: var(--text-color);
+}
+
+.deck-tab.active {
+  color: var(--text-color);
+  font-weight: 600;
+  border-bottom-color: var(--text-color);
+}
+
+.pace-box {
+  border: 1px solid var(--border-color);
+  border-radius: 4px;
+  padding: 0.85rem 1rem;
+  margin-bottom: 1.2rem;
+  background-color: var(--surface-subtle);
+}
+
+.pace-summary {
+  font-family: var(--font-mono);
+  font-size: 0.82rem;
+  color: var(--text-muted);
+}
+
+.done-mark {
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+  color: var(--ok-color);
+}
+
 /* Post-style List (Deck Index — Chan's Log Writing List style) */
 .post-list {
   list-style: none;

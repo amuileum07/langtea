@@ -9,6 +9,7 @@ from datetime import date as dt_date
 import yaml
 
 from src.schemas import (
+    USER_NOTES_DECK,
     VALID_TRANSCRIPT_KINDS,
     ChunkDocument,
     ChunkItem,
@@ -113,14 +114,21 @@ def _coerce_chunk_dict(entry: dict[str, object]) -> ChunkItem:
 
 def render_chunk_markdown(doc: ChunkDocument) -> str:
     """Serialize a ChunkDocument into Git-friendly YAML Frontmatter + Markdown."""
-    frontmatter = {
+    frontmatter: dict[str, object] = {
+        "deck": doc.deck,
         "date": doc.date,
         "week": doc.week,
-        "topic": doc.topic,
-        "tags": doc.tags,
-        "license": doc.license,
-        "guard_verified": doc.guard_verified,
     }
+    if doc.day is not None:
+        frontmatter["day"] = doc.day
+    frontmatter.update(
+        {
+            "topic": doc.topic,
+            "tags": doc.tags,
+            "license": doc.license,
+            "guard_verified": doc.guard_verified,
+        }
+    )
     yaml_header = yaml.safe_dump(
         frontmatter,
         sort_keys=False,
@@ -165,7 +173,10 @@ def parse_chunk_markdown(markdown_text: str) -> ChunkDocument:
     body = parts[2].strip()
     raw_date = meta_raw.get("date", dt_date.today().isoformat())
     doc_date = raw_date.isoformat() if isinstance(raw_date, dt_date) else str(raw_date)
+    deck = str(meta_raw.get("deck") or USER_NOTES_DECK).strip()
     week = int(meta_raw.get("week", 1))
+    raw_day = meta_raw.get("day")
+    day = int(raw_day) if raw_day is not None else None
     topic = str(meta_raw.get("topic", "Study Session")).strip()
     raw_tags = meta_raw.get("tags") or []
     tags = [str(tag).strip() for tag in raw_tags if str(tag).strip()]
@@ -200,6 +211,8 @@ def parse_chunk_markdown(markdown_text: str) -> ChunkDocument:
     return ChunkDocument(
         date=doc_date,
         week=week,
+        day=day,
+        deck=deck,
         topic=topic,
         tags=tags,
         chunks=chunks,

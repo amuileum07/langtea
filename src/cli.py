@@ -84,6 +84,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     # 4. export
     p_exp = sub.add_parser("export", help="Export public chunks to Anki-ready TSV")
+    p_exp.add_argument("--deck", default=None, help="Specific deck ID (e.g. basic-conversation)")
     p_exp.add_argument("--week", type=int, default=None, help="Specific week number (omit for all)")
 
     # 5. check
@@ -198,10 +199,11 @@ def main(argv: list[str] | None = None) -> int:
             return 0
 
         if args.command == "export":
-            docs = [d for _, d in repo.load_chunk_documents(week=args.week)]
+            docs = [d for _, d in repo.load_chunk_documents(deck=args.deck, week=args.week)]
             out_path, card_count = export_anki_file(
                 docs,
                 config.paths.exports_dir,
+                deck=args.deck,
                 week=args.week,
             )
             rel = out_path.relative_to(config.paths.root).as_posix()

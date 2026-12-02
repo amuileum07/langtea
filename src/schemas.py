@@ -10,6 +10,9 @@ TranscriptKind = Literal["diagnostic", "retelling", "weekly_review", "free"]
 FindingSeverity = Literal["error", "warning"]
 FindingCategory = Literal["pii", "copyright", "blocklist", "schema", "path_leak"]
 
+DEFAULT_CURRICULUM_DECK = "basic-conversation"
+USER_NOTES_DECK = "my-notes"
+
 VALID_TRANSCRIPT_KINDS: tuple[TranscriptKind, ...] = (
     "diagnostic",
     "retelling",
@@ -68,6 +71,8 @@ class ChunkDocument:
     topic: str
     tags: list[str] = field(default_factory=list)
     chunks: list[ChunkItem] = field(default_factory=list)
+    deck: str = USER_NOTES_DECK
+    day: int | None = None
     license: str = "CC0-1.0"
     guard_verified: bool = True
 
@@ -81,18 +86,23 @@ class ChunkDocument:
 
     @property
     def default_filename(self) -> str:
+        if self.day is not None:
+            return f"day{self.day:02d}_{self.slug}.md"
         return f"{self.date}_{self.slug}.md"
 
     def to_dict(self) -> dict[str, object]:
-        return {
+        payload: dict[str, object] = {
+            "deck": self.deck,
             "date": self.date,
             "week": self.week,
+            "day": self.day,
             "topic": self.topic,
             "tags": list(self.tags),
             "license": self.license,
             "guard_verified": self.guard_verified,
             "chunks": [item.to_dict() for item in self.chunks],
         }
+        return payload
 
 
 @dataclass(slots=True)

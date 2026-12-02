@@ -1,4 +1,4 @@
-/* LangTea Desktop Studio Client — Clear workflow & Chan's Log aesthetic */
+/* LangTea Client */
 
 (() => {
   "use strict";
@@ -7,6 +7,9 @@
 
   const state = {
     today: new Date().toISOString().slice(0, 10),
+    activeDeck: "basic-conversation",
+    curriculumPlan: null,
+    currentCurrDayNo: null,
     decks: [],
     currentDeckRelPath: null,
     drillMode: false,
@@ -56,12 +59,11 @@
     window.scrollTo({ top: 0, behavior: "instant" });
 
     if (viewName === "home") loadStatus();
-    if (viewName === "deck") loadDecks();
+    if (viewName === "deck") refreshDeckView();
     if (viewName === "speak") loadTranscripts();
     if (viewName === "guard") loadGuardAudit();
   }
 
-  /* Theme handling */
   function initTheme() {
     const saved = localStorage.getItem("langtea-theme") || "auto";
     const idx = state.themeCycle.indexOf(saved);
@@ -85,7 +87,6 @@
     $("theme-toggle").textContent = `테마: ${THEME_LABELS[mode]}`;
   }
 
-  /* Status, Home Metrics & Capabilities */
   async function loadStatus() {
     try {
       const data = await api("/api/status");
@@ -95,38 +96,44 @@
       }
 
       const caps = data.capabilities || {};
-      const stats = data.stats || { total_chunks: 0, total_sessions: 0, total_weeks: 0 };
+      const stats = data.stats || { total_chunks: 0, total_sessions: 0 };
       const devices = (caps.available_devices || []).join(" · ") || "CPU";
       const aiReady = caps.llm_model_ready && caps.stt_model_ready;
-      const llmShort = caps.llm_model_ready ? "LLM 준비됨" : "LLM 오프라인모드";
-      const guardShort = data.guard_passed ? "공개폴더 안전" : `보안경고 ${data.guard_errors}건`;
+      const llmShort = caps.llm_model_ready ? `OpenVINO (${devices})` : "기본 모드";
+      const guardShort = data.guard_passed ? "정상" : `확인 필요 ${data.guard_errors}건`;
 
-      $("runtime-summary").textContent = `${llmShort} (${devices}) · ${guardShort}`;
+      $("runtime-summary").textContent = `${llmShort} · ${guardShort}`;
       $("footer-stats").textContent =
-        `공개 청크 ${stats.total_chunks}개 · 세션 ${stats.total_sessions}회`;
+        `${stats.total_chunks} chunks · ${data.learned_count ?? 0} learned`;
 
       $("stat-chunks").textContent = `${stats.total_chunks}개`;
-      $("stat-sessions").textContent = `${stats.total_sessions}회 (${stats.total_weeks}주)`;
+      $("stat-learned").textContent = `${data.learned_count ?? 0}개`;
       $("stat-transcripts").textContent = `${data.transcript_count ?? 0}건`;
       $("stat-ai").textContent = aiReady
-        ? `준비 완료 (${devices})`
+        ? `사용 가능 (${devices})`
         : caps.llm_model_ready
           ? "LLM 준비됨"
-          : "기본 모드";
+          : "기본 내장";
+
+      const deckList = data.decks || [];
+      const basic = deckList.find((d) => d.id === "basic-conversation");
+      const notes = deckList.find((d) => d.id === "my-notes");
+      if (basic) $("tab-deck-basic").textContent = `기본 일상회화 (${basic.chunk_count})`;
+      if (notes) $("tab-deck-notes").textContent = `내 추출 노트 (${notes.chunk_count})`;
 
       renderCapabilitiesList(caps);
     } catch (err) {
-      $("runtime-summary").textContent = `상태 확인 오류: ${err.message}`;
+      $("runtime-summary").textContent = `오류: ${err.message}`;
     }
   }
 
   function renderCapabilitiesList(caps) {
     const rows = [
-      ["OpenVINO GenAI 설치 여부", caps.openvino_genai_installed ? "설치됨" : "미설치 (uv sync --extra ai)"],
-      ["인식된 로컬 가속 장치", (caps.available_devices || []).join(", ") || "CPU"],
-      ["청크 추출 LLM 모델 (models/llm)", caps.llm_model_ready ? "준비 완료" : "미설치 (오프라인 추천 청크 사용 중)"],
-      ["음성 전사 Whisper 모델 (models/stt)", caps.stt_model_ready ? "준비 완료" : "미설치 (langtea models --download stt)"],
-      ["유튜브 자막 도구 (yt-dlp)", caps.yt_dlp_installed ? "사용 가능" : "미설치"],
+      ["OpenVINO GenAI", caps.openvino_genai_installed ? "설치됨" : "미설치"],
+      ["가속 장치", (caps.available_devices || []).join(", ") || "CPU"],
+      ["LLM 모델 (models/llm)", caps.llm_model_ready ? "준비됨" : "미설치"],
+      ["음성 인식 모델 (models/stt)", caps.stt_model_ready ? "준비됨" : "미설치"],
+      ["유튜브 자막 추출 (yt-dlp)", caps.yt_dlp_installed ? "설치됨" : "미설치"],
     ];
     $("capabilities-list").innerHTML = rows
       .map(
@@ -136,10 +143,127 @@
       .join("");
   }
 
-  /* 2. DECK VIEW (내 청크장) */
-  async function loadDecks() {
+  /* 1. 청크장 (기본 일상회화 코스 + 내 추출 노트) */
+  async function refreshDeckView() {
+    $("deck-detail-pane").style.display = "none";
+    $("deck-list-pane").style.display = "block";
+    document.querySelectorAll(".deck-tab").forEach((tab) => {
+      tab.classList.toggle("active", tab.dataset.deck === state.activeDeck);
+    });
+
+    if (state.activeDeck === "basic-conversation") {
+      $("curriculum-pane").style.display = "block";
+      $("user-notes-pane").style.display = "none";
+      await loadCurriculum();
+    } else {
+      $("curriculum-pane").style.display = "none";
+      $("user-notes-pane").style.display = "block";
+      await loadUserNotes();
+    }
+  }
+
+  async function loadCurriculum() {
+    const plan = await api("/api/curriculum?deck=basic-conversation");
+    applyCurriculumPlan(plan);
+  }
+
+  function applyCurriculumPlan(plan) {
+    state.curriculumPlan = plan;
+    $("pace-select").value = plan.difficulty || "standard";
+    $("custom-daily-input").value = plan.custom_daily_chunks || plan.daily_chunks;
+    $("custom-pace-wrap").style.display = plan.difficulty === "custom" ? "block" : "none";
+
+    const weekSel = $("curr-week-filter");
+    const prevWeek = weekSel.value;
+    let weekOpts = '<option value="">전체 주차</option>';
+    for (let w = 1; w <= plan.total_weeks; w++) {
+      weekOpts += `<option value="${w}">${w}주차</option>`;
+    }
+    weekSel.innerHTML = weekOpts;
+    if (prevWeek && Number(prevWeek) <= plan.total_weeks) {
+      weekSel.value = prevWeek;
+    }
+
+    $("curr-summary-line").textContent =
+      `총 ${plan.total_weeks}주 (${plan.total_days}일) 과정 · 하루 ${plan.daily_chunks}개씩 · 완료 ${plan.completed_days}/${plan.total_days}일 (${plan.learned_chunks}/${plan.total_chunks}개)`;
+
+    renderCurriculumList();
+  }
+
+  function renderCurriculumList() {
+    const plan = state.curriculumPlan;
+    if (!plan) return;
+    const filterWeek = Number($("curr-week-filter").value || 0);
+    const sessions = (plan.sessions || []).filter(
+      (s) => !filterWeek || s.week_no === filterWeek
+    );
+
+    const listEl = $("curr-session-list");
+    if (!sessions.length) {
+      listEl.innerHTML = `<li class="muted" style="padding:1rem 0">표시할 학습 일차가 없습니다.</li>`;
+      return;
+    }
+
+    listEl.innerHTML = sessions
+      .map((s) => {
+        const dayLabel = `${s.week_no}주차 ${s.day_in_week}일`;
+        const metaParts = [`Day ${s.day_no}`, `${s.chunk_count}개`, ...(s.tags || [])];
+        const doneBadge = s.completed
+          ? `<span class="done-mark">✓ 완료</span>`
+          : s.learned_count > 0
+            ? `<span class="mono muted">${s.learned_count}/${s.chunk_count}</span>`
+            : "";
+        return `
+          <li class="post-item">
+            <span class="post-date">${escapeHtml(dayLabel)}</span>
+            <button class="post-title-btn" data-day="${s.day_no}">
+              ${escapeHtml(s.title)}
+            </button>
+            ${doneBadge}
+            <span class="post-tags">${escapeHtml(metaParts.join(" · "))}</span>
+          </li>
+        `;
+      })
+      .join("");
+
+    listEl.querySelectorAll(".post-title-btn").forEach((btn) => {
+      btn.addEventListener("click", () => openCurriculumDay(Number(btn.dataset.day)));
+    });
+  }
+
+  function openCurriculumDay(dayNo) {
+    const plan = state.curriculumPlan;
+    if (!plan) return;
+    const session = (plan.sessions || []).find((s) => s.day_no === dayNo);
+    if (!session) return;
+
+    state.currentCurrDayNo = dayNo;
+    state.currentDeckRelPath = null;
+
+    $("deck-list-pane").style.display = "none";
+    $("deck-detail-pane").style.display = "block";
+    $("toggle-complete-btn").style.display = "inline-block";
+    $("toggle-raw-md-btn").style.display = "none";
+    $("delete-deck-btn").style.display = "none";
+    $("curr-day-nav").style.display = "flex";
+    $("detail-raw-md").style.display = "none";
+
+    $("detail-topic").textContent = `${session.week_no}주차 ${session.day_in_week}일 · ${session.title}`;
+    $("detail-meta").textContent =
+      `Day ${session.day_no} / ${plan.total_days} · ${session.chunk_count}개 표현` +
+      (session.completed ? " · 학습 완료됨" : "");
+
+    $("toggle-complete-btn").textContent = session.completed ? "완료 해제" : "학습 완료 표시";
+    $("prev-day-btn").disabled = dayNo <= 1;
+    $("next-day-btn").disabled = dayNo >= plan.total_days;
+
+    renderChunkCards(session.chunks || []);
+    window.scrollTo({ top: 0, behavior: "instant" });
+  }
+
+  async function loadUserNotes() {
     const week = $("week-filter").value;
-    const query = week ? `?week=${encodeURIComponent(week)}` : "";
+    const query = `?deck=my-notes` + (week ? `&week=${encodeURIComponent(week)}` : "");
     const data = await api(`/api/decks${query}`);
     state.decks = data.items || [];
 
@@ -148,21 +272,21 @@
       const sel = $("week-filter");
       const prev = sel.value;
       sel.innerHTML =
-        '<option value="">전체 주차 보기</option>' +
-        weeks.map((w) => `<option value="${w}">${w}주차 (week${String(w).padStart(2, "0")})</option>`).join("");
+        '<option value="">전체</option>' +
+        weeks.map((w) => `<option value="${w}">week${String(w).padStart(2, "0")}</option>`).join("");
       sel.value = prev;
     }
 
     const listEl = $("deck-list");
     if (!state.decks.length) {
-      listEl.innerHTML = `<li class="muted" style="padding:1rem 0">저장된 청크장이 없습니다. 상단 '1. 청크 추출'에서 첫 청크를 만들어 보세요.</li>`;
+      listEl.innerHTML = `<li class="muted" style="padding:1rem 0">아직 직접 추가한 노트가 없습니다. '2. 청크 추가'에서 새 노트를 만들어 보세요.</li>`;
       return;
     }
 
     listEl.innerHTML = state.decks
       .map((item) => {
-        const weekLabel = `${item.week}주차`;
-        const tagParts = [weekLabel, `${item.chunk_count}개 표현`, ...(item.tags || [])];
+        const weekLabel = `week${String(item.week).padStart(2, "0")}`;
+        const tagParts = [weekLabel, `${item.chunk_count}개`, ...(item.tags || [])];
         return `
           <li class="post-item">
             <span class="post-date">${escapeHtml(item.date)}</span>
@@ -183,24 +307,41 @@
   async function openDeckDetail(relPath) {
     const data = await api(`/api/decks/item?path=${encodeURIComponent(relPath)}`);
     state.currentDeckRelPath = data.rel_path;
+    state.currentCurrDayNo = null;
+    state.activeDeck = data.doc.deck || "my-notes";
     const doc = data.doc;
 
-    switchView("deck");
+    document.querySelectorAll(".view-panel").forEach((el) => {
+      el.classList.toggle("active", el.id === "view-deck");
+    });
+    document.querySelectorAll(".nav-link").forEach((btn) => {
+      btn.classList.toggle("active", btn.dataset.view === "deck");
+    });
+
     $("deck-list-pane").style.display = "none";
     $("deck-detail-pane").style.display = "block";
+    $("toggle-complete-btn").style.display = "none";
+    $("toggle-raw-md-btn").style.display = "inline-block";
+    $("delete-deck-btn").style.display = "inline-block";
+    $("curr-day-nav").style.display = "none";
+
     $("detail-topic").textContent = doc.topic;
     const metaParts = [
       doc.date,
-      `${doc.week}주차 (week${String(doc.week).padStart(2, "0")})`,
-      `${(doc.chunks || []).length}개 청크`,
+      `week${String(doc.week).padStart(2, "0")}`,
+      `${(doc.chunks || []).length}개 표현`,
       ...(doc.tags || []),
     ];
     $("detail-meta").textContent = metaParts.join(" · ");
     $("detail-raw-md").textContent = data.markdown;
     $("detail-raw-md").style.display = "none";
 
+    renderChunkCards(doc.chunks || []);
+  }
+
+  function renderChunkCards(chunks) {
     const container = $("detail-chunks");
-    container.innerHTML = (doc.chunks || [])
+    container.innerHTML = chunks
       .map(
         (c, idx) => `
         <div class="chunk-card" data-idx="${idx}">
@@ -209,11 +350,11 @@
             <span class="mono muted">#${idx + 1}</span>
           </div>
           <ul class="chunk-lines">
-            ${c.meaning_ko ? `<li><strong>한국어 뜻:</strong> ${escapeHtml(c.meaning_ko)}</li>` : ""}
-            <li><strong>영영 풀이:</strong> ${escapeHtml(c.meaning)}</li>
-            <li><strong>스피킹 질문:</strong> ${escapeHtml(c.drill_question)}</li>
-            <li class="concealable"><strong>기본 예문:</strong> ${escapeHtml(c.example)}</li>
-            <li class="concealable"><strong>과거형 변형:</strong> ${escapeHtml(c.drill_past)}</li>
+            ${c.meaning_ko ? `<li><strong>뜻:</strong> ${escapeHtml(c.meaning_ko)}</li>` : ""}
+            <li><strong>풀이:</strong> ${escapeHtml(c.meaning)}</li>
+            <li><strong>질문:</strong> ${escapeHtml(c.drill_question)}</li>
+            <li class="concealable"><strong>예문:</strong> ${escapeHtml(c.example)}</li>
+            <li class="concealable"><strong>과거형:</strong> ${escapeHtml(c.drill_past)}</li>
           </ul>
         </div>
       `
@@ -234,13 +375,11 @@
     if (!state.drillMode) {
       container.querySelectorAll(".chunk-card").forEach((c) => c.classList.remove("revealed"));
     }
-    $("toggle-drill-btn").textContent = state.drillMode
-      ? "암기 드릴 모드 (영어 가리기): 켜짐"
-      : "암기 드릴 모드 (영어 가리기): 꺼짐";
+    $("toggle-drill-btn").textContent = state.drillMode ? "영어 가리기: 켬" : "영어 가리기: 끔";
     $("drill-hint").style.display = state.drillMode ? "block" : "none";
   }
 
-  /* 1. EXTRACT & LIVE GUARD EDIT */
+  /* 2. 청크 추가 */
   function renderEditableChunks() {
     const doc = state.previewDoc;
     if (!doc) return;
@@ -251,12 +390,12 @@
         (c, idx) => `
         <div class="edit-chunk-item" data-idx="${idx}">
           <div class="edit-chunk-top">
-            <strong class="mono">청크 #${idx + 1}</strong>
-            <button class="text-btn quiet remove-chunk-btn" data-idx="${idx}">이 항목 삭제</button>
+            <strong class="mono">#${idx + 1}</strong>
+            <button class="text-btn quiet remove-chunk-btn" data-idx="${idx}">삭제</button>
           </div>
           <div class="field-row">
             <div>
-              <label class="field-label">목표 청크 (2~6단어 영어 표현)</label>
+              <label class="field-label">표현 (2~6단어)</label>
               <input type="text" data-field="chunk" value="${escapeHtml(c.chunk)}" />
             </div>
             <div>
@@ -265,19 +404,19 @@
             </div>
           </div>
           <div style="margin-bottom:0.55rem">
-            <label class="field-label">영영 풀이 (meaning)</label>
+            <label class="field-label">영영 풀이</label>
             <input type="text" data-field="meaning" value="${escapeHtml(c.meaning)}" />
           </div>
           <div style="margin-bottom:0.55rem">
-            <label class="field-label">기본 예문 (원문 복붙 금지 · 자체 예문)</label>
+            <label class="field-label">예문</label>
             <input type="text" data-field="example" value="${escapeHtml(c.example)}" />
           </div>
           <div style="margin-bottom:0.55rem">
-            <label class="field-label">과거 시제 드릴 예문</label>
+            <label class="field-label">과거형 예문</label>
             <input type="text" data-field="drill_past" value="${escapeHtml(c.drill_past)}" />
           </div>
           <div>
-            <label class="field-label">스피킹 질문 드릴</label>
+            <label class="field-label">질문형 예문</label>
             <input type="text" data-field="drill_question" value="${escapeHtml(c.drill_question)}" />
           </div>
         </div>
@@ -307,9 +446,10 @@
 
   function syncPreviewHeaderFromInputs() {
     if (!state.previewDoc) return;
+    state.previewDoc.deck = "my-notes";
     state.previewDoc.date = $("ext-date").value || state.today;
     state.previewDoc.week = Number($("ext-week").value || 1);
-    state.previewDoc.topic = $("ext-topic").value.trim() || "Study Session";
+    state.previewDoc.topic = $("ext-topic").value.trim() || "Study Notes";
     state.previewDoc.tags = $("ext-tags")
       .value.split(",")
       .map((t) => t.trim())
@@ -318,18 +458,17 @@
 
   function renderGuardBanner(report, engineUsed) {
     const banner = $("guard-live-banner");
-    const prefix = engineUsed ? `[추론 엔진: ${engineUsed}] ` : "";
+    const prefix = engineUsed ? `[${engineUsed}] ` : "";
     if (report.passed) {
       banner.className = "status-line ok";
-      banner.textContent =
-        `${prefix}안전 검사 통과 — 개인정보 및 원문 복붙 요소가 없습니다. 아래 버튼을 눌러 저장하세요.`;
+      banner.textContent = `${prefix}검사 통과 — 그대로 저장할 수 있습니다.`;
       $("save-public-deck-btn").disabled = false;
     } else {
       banner.className = "status-line err";
       const msgs = (report.findings || [])
         .map((f) => `${f.location}: ${f.message}`)
         .join(" | ");
-      banner.textContent = `${prefix}저장 차단 (${report.error_count}건 수정 필요): ${msgs}`;
+      banner.textContent = `${prefix}확인 필요 (${report.error_count}건): ${msgs}`;
       $("save-public-deck-btn").disabled = true;
     }
   }
@@ -351,7 +490,7 @@
     }
   }
 
-  /* 3. SPEAK VIEW — 16kHz Mono PCM WAV Encoder in Pure JS */
+  /* 3. 말하기 기록 */
   function encodeMonoWav16k(float32Samples, inputSampleRate) {
     const targetRate = 16000;
     let samples = float32Samples;
@@ -424,7 +563,7 @@
       const sec = Math.floor((Date.now() - state.recStartTime) / 1000);
       const mm = String(Math.floor(sec / 60)).padStart(2, "0");
       const ss = String(sec % 60).padStart(2, "0");
-      $("rec-timer").textContent = `녹음 중 (${mm}:${ss})`;
+      $("rec-timer").textContent = `녹음 중 ${mm}:${ss}`;
     }, 300);
   }
 
@@ -432,7 +571,7 @@
     clearInterval(state.recTimerId);
     $("rec-stop-btn").disabled = true;
     $("rec-start-btn").disabled = false;
-    $("rec-timer").textContent = "전사 처리 중...";
+    $("rec-timer").textContent = "변환 중...";
 
     const sampleRate = state.audioCtx ? state.audioCtx.sampleRate : 16000;
     if (state.processor) state.processor.disconnect();
@@ -449,12 +588,12 @@
 
     const wavBytes = encodeMonoWav16k(merged, sampleRate);
     await submitWavForTranscription(wavBytes);
-    $("rec-timer").textContent = "대기 중 (00:00)";
+    $("rec-timer").textContent = "00:00";
   }
 
   async function submitWavForTranscription(wavUint8) {
     const statusEl = $("speak-status");
-    statusEl.innerHTML = `<div class="status-line">로컬 Whisper 모델로 음성을 받아적는 중입니다... (최초 실행 시 NPU/GPU 컴파일로 수십 초가 걸릴 수 있습니다)</div>`;
+    statusEl.innerHTML = `<div class="status-line">음성을 텍스트로 변환하는 중입니다...</div>`;
     try {
       const res = await api("/api/transcribe", {
         method: "POST",
@@ -464,12 +603,12 @@
           kind: $("spk-kind").value,
         },
       });
-      statusEl.innerHTML = `<div class="status-line ok">[${escapeHtml(res.engine_used)}] 비공개 전사본 저장 완료: private/transcripts/${escapeHtml(res.saved_filename)}</div>`;
+      statusEl.innerHTML = `<div class="status-line ok">저장됨: private/transcripts/${escapeHtml(res.saved_filename)}</div>`;
       $("manual-transcript-text").value = res.transcript.text || "";
       await loadTranscripts();
       await loadStatus();
     } catch (err) {
-      statusEl.innerHTML = `<div class="status-line err">전사 오류: ${escapeHtml(err.message)}</div>`;
+      statusEl.innerHTML = `<div class="status-line err">오류: ${escapeHtml(err.message)}</div>`;
     }
   }
 
@@ -478,7 +617,7 @@
     const listEl = $("transcript-list");
     const items = data.items || [];
     if (!items.length) {
-      listEl.innerHTML = `<li class="muted" style="padding:0.8rem 0">아직 녹음된 비공개 발화 기록이 없습니다.</li>`;
+      listEl.innerHTML = `<li class="muted" style="padding:0.8rem 0">저장된 기록이 없습니다.</li>`;
       return;
     }
     listEl.innerHTML = items
@@ -486,7 +625,7 @@
         (tr) => `
         <li class="flat-box">
           <div class="mono muted" style="margin-bottom:0.35rem">
-            ${escapeHtml(tr.date)} · ${escapeHtml(tr.kind)} · ${tr.duration_sec}초 · ${tr.word_count}단어 · 내 PC 전용 비공개
+            ${escapeHtml(tr.date)} · ${escapeHtml(tr.kind)} · ${tr.duration_sec}s · ${tr.word_count} words
           </div>
           <div>${escapeHtml(tr.text)}</div>
         </li>
@@ -495,7 +634,7 @@
       .join("");
   }
 
-  /* 5. GUARD VIEW */
+  /* 5. 설정 */
   async function loadGuardAudit() {
     const data = await api("/api/guard/audit");
     const rep = data.report;
@@ -505,11 +644,11 @@
     if (rep.passed) {
       box.className = "status-line ok";
       box.textContent =
-        `안전 확인 완료 — study/ 폴더 및 Git 스테이징 영역에 개인정보·저작권 위험 요소가 0건입니다. (등록된 개인 금지어: ${data.blocklist_count}개)`;
+        `이상 없음 — study/ 폴더 내 검출 항목 0건 (등록된 제외 단어: ${data.blocklist_count}개)`;
       list.innerHTML = "";
     } else {
       box.className = "status-line err";
-      box.textContent = `주의 — 총 ${rep.error_count}건의 차단 항목이 발견되었습니다.`;
+      box.textContent = `확인 필요 — 총 ${rep.error_count}건이 발견되었습니다.`;
       list.innerHTML = (rep.findings || [])
         .map(
           (f) =>
@@ -521,22 +660,70 @@
     await loadStatus();
   }
 
-  /* Event Wiring */
+  async function updatePaceSetting() {
+    const difficulty = $("pace-select").value;
+    $("custom-pace-wrap").style.display = difficulty === "custom" ? "block" : "none";
+    const customDaily = Number($("custom-daily-input").value || 5);
+    const plan = await api("/api/curriculum/pace", {
+      method: "POST",
+      body: {
+        deck: "basic-conversation",
+        difficulty,
+        custom_daily_chunks: customDaily,
+      },
+    });
+    applyCurriculumPlan(plan);
+  }
+
   function bindEvents() {
     $("home-title").addEventListener("click", () => switchView("home"));
 
     document.querySelectorAll(".nav-link").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        if (btn.dataset.view === "deck") {
-          $("deck-detail-pane").style.display = "none";
-          $("deck-list-pane").style.display = "block";
-        }
-        switchView(btn.dataset.view);
-      });
+      btn.addEventListener("click", () => switchView(btn.dataset.view));
     });
 
     document.querySelectorAll(".jump-btn").forEach((btn) => {
       btn.addEventListener("click", () => switchView(btn.dataset.jump));
+    });
+
+    document.querySelectorAll(".deck-tab").forEach((tab) => {
+      tab.addEventListener("click", () => {
+        state.activeDeck = tab.dataset.deck;
+        refreshDeckView();
+      });
+    });
+
+    $("pace-select").addEventListener("change", () => updatePaceSetting());
+    $("custom-daily-input").addEventListener("change", () => updatePaceSetting());
+    $("curr-week-filter").addEventListener("change", () => renderCurriculumList());
+
+    $("prev-day-btn").addEventListener("click", () => {
+      if (state.currentCurrDayNo > 1) openCurriculumDay(state.currentCurrDayNo - 1);
+    });
+
+    $("next-day-btn").addEventListener("click", () => {
+      if (state.curriculumPlan && state.currentCurrDayNo < state.curriculumPlan.total_days) {
+        openCurriculumDay(state.currentCurrDayNo + 1);
+      }
+    });
+
+    $("toggle-complete-btn").addEventListener("click", async () => {
+      if (!state.curriculumPlan || !state.currentCurrDayNo) return;
+      const session = state.curriculumPlan.sessions.find(
+        (s) => s.day_no === state.currentCurrDayNo
+      );
+      if (!session) return;
+      await api("/api/curriculum/progress", {
+        method: "POST",
+        body: {
+          chunks: session.chunks.map((c) => c.chunk),
+          completed: !session.completed,
+        },
+      });
+      const refreshed = await api("/api/curriculum?deck=basic-conversation");
+      applyCurriculumPlan(refreshed);
+      openCurriculumDay(state.currentCurrDayNo);
+      await loadStatus();
     });
 
     document.querySelectorAll(".open-dir-btn").forEach((btn) => {
@@ -553,13 +740,9 @@
     });
 
     $("go-extract-btn").addEventListener("click", () => switchView("extract"));
-    $("week-filter").addEventListener("change", () => loadDecks());
+    $("week-filter").addEventListener("change", () => loadUserNotes());
 
-    $("back-to-list-btn").addEventListener("click", () => {
-      $("deck-detail-pane").style.display = "none";
-      $("deck-list-pane").style.display = "block";
-      loadDecks();
-    });
+    $("back-to-list-btn").addEventListener("click", () => refreshDeckView());
 
     $("toggle-drill-btn").addEventListener("click", () => {
       state.drillMode = !state.drillMode;
@@ -573,26 +756,23 @@
 
     $("delete-deck-btn").addEventListener("click", async () => {
       if (!state.currentDeckRelPath) return;
-      if (!confirm(`정말 '${state.currentDeckRelPath}' 노트를 삭제할까요?`)) return;
+      if (!confirm(`'${state.currentDeckRelPath}' 노트를 삭제할까요?`)) return;
       await api(`/api/decks/item?path=${encodeURIComponent(state.currentDeckRelPath)}`, {
         method: "DELETE",
       });
-      $("deck-detail-pane").style.display = "none";
-      $("deck-list-pane").style.display = "block";
       await loadStatus();
-      await loadDecks();
+      await refreshDeckView();
     });
 
     $("run-extract-btn").addEventListener("click", async () => {
       const source = $("ext-source").value.trim();
       const statusEl = $("extract-status");
       if (!source) {
-        statusEl.innerHTML = `<div class="status-line err">영어 텍스트, 파일 경로, 또는 유튜브 URL을 먼저 입력해 주세요.</div>`;
+        statusEl.innerHTML = `<div class="status-line err">원문 텍스트나 파일 경로, 링크를 입력해 주세요.</div>`;
         return;
       }
       $("run-extract-btn").disabled = true;
-      statusEl.innerHTML =
-        `<div class="status-line">로컬 AI가 청크를 추출하고 개인정보·저작권 유사도를 검사 중입니다... (첫 실행 시 모델 로딩에 잠시 걸릴 수 있습니다)</div>`;
+      statusEl.innerHTML = `<div class="status-line">청크를 추출하는 중입니다... (첫 실행 시 모델 로딩에 시간이 걸릴 수 있습니다)</div>`;
       try {
         const res = await api("/api/extract/preview", {
           method: "POST",
@@ -613,7 +793,7 @@
         renderEditableChunks();
         renderGuardBanner(res.guard_report, res.engine_used);
       } catch (err) {
-        statusEl.innerHTML = `<div class="status-line err">추출 실패: ${escapeHtml(err.message)}</div>`;
+        statusEl.innerHTML = `<div class="status-line err">오류: ${escapeHtml(err.message)}</div>`;
       } finally {
         $("run-extract-btn").disabled = false;
       }
@@ -622,9 +802,10 @@
     $("new-manual-chunk-btn").addEventListener("click", () => {
       state.previewSourceText = "";
       state.previewDoc = {
+        deck: "my-notes",
         date: $("ext-date").value || state.today,
         week: Number($("ext-week").value || 1),
-        topic: $("ext-topic").value.trim() || "Custom Chunk Drill",
+        topic: $("ext-topic").value.trim() || "Study Notes",
         tags: $("ext-tags")
           .value.split(",")
           .map((t) => t.trim())
@@ -673,8 +854,8 @@
         });
         statusEl.innerHTML = `
           <div class="status-line ok">
-            저장 완료: study/${escapeHtml(res.rel_path)} —
-            <button class="text-btn" id="open-saved-deck-now">방금 저장한 청크장 바로 열기 →</button>
+            저장됨: study/${escapeHtml(res.rel_path)} —
+            <button class="text-btn" id="open-saved-deck-now">노트 열기 →</button>
           </div>
         `;
         $("open-saved-deck-now").addEventListener("click", () => openDeckDetail(res.rel_path));
@@ -691,7 +872,7 @@
       try {
         await startRecording();
       } catch (err) {
-        $("speak-status").innerHTML = `<div class="status-line err">마이크 접근 오류: ${escapeHtml(err.message)}</div>`;
+        $("speak-status").innerHTML = `<div class="status-line err">마이크 오류: ${escapeHtml(err.message)}</div>`;
       }
     });
 
@@ -718,7 +899,7 @@
             kind: $("spk-kind").value,
           },
         });
-        statusEl.innerHTML = `<div class="status-line ok">비공개 기록 저장됨: private/transcripts/${escapeHtml(res.saved_filename)}</div>`;
+        statusEl.innerHTML = `<div class="status-line ok">저장됨: private/transcripts/${escapeHtml(res.saved_filename)}</div>`;
         $("manual-transcript-text").value = "";
         await loadTranscripts();
         await loadStatus();
@@ -728,14 +909,15 @@
     });
 
     $("save-anki-btn").addEventListener("click", async () => {
+      const deckVal = $("export-deck-select").value;
       const w = $("export-week-input").value.trim();
       const statusEl = $("anki-export-status");
       try {
         const res = await api("/api/export/anki-save", {
           method: "POST",
-          body: { week: w || null },
+          body: { deck: deckVal || null, week: w || null },
         });
-        statusEl.innerHTML = `<div class="status-line ok" style="margin-bottom:0;margin-top:0.75rem">생성 완료 (${res.card_count}장): ${escapeHtml(res.saved_path)} — 우측 '저장 폴더 열기'를 눌러 Anki에 가져오세요.</div>`;
+        statusEl.innerHTML = `<div class="status-line ok" style="margin-bottom:0;margin-top:0.75rem">저장됨 (${res.card_count}장): ${escapeHtml(res.saved_path)}</div>`;
       } catch (err) {
         statusEl.innerHTML = `<div class="status-line err">${escapeHtml(err.message)}</div>`;
       }
@@ -747,7 +929,7 @@
         method: "POST",
         body: { date: d },
       });
-      $("bundle-status").innerHTML = `<div class="status-line ok">생성 및 마스킹 완료: ${escapeHtml(res.saved_path)}</div>`;
+      $("bundle-status").innerHTML = `<div class="status-line ok">생성됨: ${escapeHtml(res.saved_path)}</div>`;
       const out = $("bundle-output");
       out.textContent = res.bundle_text;
       out.style.display = "block";
@@ -757,9 +939,9 @@
     $("copy-bundle-btn").addEventListener("click", async () => {
       const text = $("bundle-output").textContent;
       await navigator.clipboard.writeText(text);
-      $("copy-bundle-btn").textContent = "복사됨!";
+      $("copy-bundle-btn").textContent = "복사됨";
       setTimeout(() => {
-        $("copy-bundle-btn").textContent = "클립보드에 복사";
+        $("copy-bundle-btn").textContent = "복사";
       }, 1500);
     });
 

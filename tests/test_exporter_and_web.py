@@ -84,13 +84,14 @@ def test_web_studio_end_to_end_router(tmp_path: Path) -> None:
     cfg = AppConfig.load(tmp_path)
     app = StudioApp(cfg)
 
-    # 1. Static HTML & CSS served with onboarding study guide & Chan's Log styling
+    # 1. Static HTML & CSS served with clean product guide & Chan's Log styling
     home = app.dispatch("GET", "/")
     assert home.status == 200
     home_html = home.body.decode("utf-8")
-    assert "어떻게 공부하나요?" in home_html
-    assert "1. 청크 추출" in home_html
-    assert "2. 내 청크장" in home_html
+    assert "영어 표현 노트, LangTea" in home_html
+    assert "1. 청크장" in home_html
+    assert "2. 청크 추가" in home_html
+    assert "공개 vs 비공개 완전 분리" not in home_html
 
     css = app.dispatch("GET", "/style.css")
     assert css.status == 200
@@ -174,3 +175,29 @@ def test_web_studio_end_to_end_router(tmp_path: Path) -> None:
 
     # 6. CLI check command passes on workspace
     assert cli_main(["check"]) == 0
+
+
+def test_builtin_basic_conversation_curriculum_and_pace_scaling() -> None:
+    cfg = AppConfig.load()
+    repo = StudyRepository(cfg.paths)
+    docs = [doc for _, doc in repo.load_chunk_documents(deck="basic-conversation")]
+    assert len(docs) == 28
+    assert sum(len(d.chunks) for d in docs) == 140
+
+    from src.curriculum import build_paced_curriculum
+
+    # Standard: 5/day -> 28 days, 4 weeks
+    std_plan = build_paced_curriculum(docs, daily_chunks=5)
+    assert std_plan["total_days"] == 28
+    assert std_plan["total_weeks"] == 4
+
+    # Easy (longer duration): 3/day -> 47 days, 7 weeks
+    easy_plan = build_paced_curriculum(docs, daily_chunks=3)
+    assert easy_plan["total_days"] == 47
+    assert easy_plan["total_weeks"] == 7
+
+    # Fast (shorter duration): 10/day -> 14 days, 2 weeks
+    fast_plan = build_paced_curriculum(docs, daily_chunks=10, learned_chunks={"sleep in"})
+    assert fast_plan["total_days"] == 14
+    assert fast_plan["total_weeks"] == 2
+    assert fast_plan["learned_chunks"] == 1
