@@ -6,7 +6,7 @@ import os
 from dataclasses import dataclass, field
 from pathlib import Path
 
-DEFAULT_LLM_REPO = "OpenVINO/Qwen2.5-3B-Instruct-int4-ov"
+DEFAULT_LLM_REPO = "OpenVINO/Qwen3-4B-int4-ov"
 DEFAULT_STT_REPO = "OpenVINO/whisper-small-fp16-ov"
 
 BLOCKLIST_TEMPLATE = """\
@@ -143,8 +143,12 @@ class AppConfig:
     paths: WorkspacePaths
     llm_device: str = field(default_factory=lambda: os.environ.get("LANGTEA_LLM_DEVICE", "AUTO"))
     stt_device: str = field(default_factory=lambda: os.environ.get("LANGTEA_STT_DEVICE", "AUTO"))
-    llm_repo_id: str = DEFAULT_LLM_REPO
-    stt_repo_id: str = DEFAULT_STT_REPO
+    llm_repo_id: str = field(
+        default_factory=lambda: os.environ.get("LANGTEA_LLM_REPO", DEFAULT_LLM_REPO)
+    )
+    stt_repo_id: str = field(
+        default_factory=lambda: os.environ.get("LANGTEA_STT_REPO", DEFAULT_STT_REPO)
+    )
     max_new_tokens: int = 900
 
     @classmethod

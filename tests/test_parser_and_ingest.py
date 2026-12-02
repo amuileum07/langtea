@@ -47,6 +47,14 @@ def test_parse_llm_chunks_json_and_pipe_fallback() -> None:
     assert len(pipe_items) == 1
     assert pipe_items[0].chunk == "boil down to"
 
+    think_wrapped = (
+        "<think>Let me select a short phrase.</think>\n"
+        '[{"chunk":"brush up on","meaning":"review","meaning_ko":"복습하다",'
+        '"example":"I want to brush up on notes.","drill_past":"He brushed up on notes.",'
+        '"drill_question":"What will you brush up on?"}]'
+    )
+    assert parse_llm_chunks(think_wrapped)[0].chunk == "brush up on"
+
 
 def test_markdown_roundtrip_for_chunks_and_transcripts() -> None:
     doc = ChunkDocument(

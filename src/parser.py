@@ -16,6 +16,7 @@ from src.schemas import (
     TranscriptKind,
 )
 
+_THINK_BLOCK_RE = re.compile(r"<think>.*?</think>", re.DOTALL | re.IGNORECASE)
 _CODE_FENCE_RE = re.compile(r"```(?:json)?\s*(.*?)```", re.DOTALL | re.IGNORECASE)
 _TRAILING_COMMA_RE = re.compile(r",\s*([}\]])")
 _HEADING_RE = re.compile(r"^##\s+(?:\d+\.\s+)?(.+?)\s*$", re.MULTILINE)
@@ -27,8 +28,9 @@ class ParseError(ValueError):
 
 
 def _clean_json_candidate(raw: str) -> str:
-    fenced = _CODE_FENCE_RE.search(raw)
-    candidate = fenced.group(1).strip() if fenced else raw.strip()
+    stripped_think = _THINK_BLOCK_RE.sub("", raw).strip()
+    fenced = _CODE_FENCE_RE.search(stripped_think)
+    candidate = fenced.group(1).strip() if fenced else stripped_think
     start_arr = candidate.find("[")
     end_arr = candidate.rfind("]")
     if start_arr != -1 and end_arr != -1 and end_arr > start_arr:

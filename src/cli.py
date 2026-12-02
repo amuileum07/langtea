@@ -110,6 +110,16 @@ def build_parser() -> argparse.ArgumentParser:
         default=None,
         help="Download pre-quantized OpenVINO models from Hugging Face",
     )
+    p_mod.add_argument(
+        "--llm-repo",
+        default=None,
+        help="Override Hugging Face LLM repo (e.g. OpenVINO/Qwen2.5-7B-Instruct-int4-ov)",
+    )
+    p_mod.add_argument(
+        "--stt-repo",
+        default=None,
+        help="Override Hugging Face STT repo (e.g. OpenVINO/whisper-base-fp16-ov)",
+    )
 
     # 9. ui
     p_ui = sub.add_parser("ui", help="Launch Chan's Log style local Web Studio")
@@ -226,7 +236,12 @@ def main(argv: list[str] | None = None) -> int:
 
         if args.command == "models":
             if args.download:
-                items = download_models(config, target=args.download)
+                items = download_models(
+                    config,
+                    target=args.download,
+                    llm_repo=args.llm_repo,
+                    stt_repo=args.stt_repo,
+                )
                 for line in items:
                     print(f"Downloaded: {line}")
                 return 0

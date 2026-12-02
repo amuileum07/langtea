@@ -58,31 +58,43 @@ def create_speech_engine(config: AppConfig, mode: EngineMode = "auto") -> Speech
     return PlaceholderSpeechEngine()
 
 
+def _snapshot_public_safe(repo_id: str, local_dir: str) -> None:
+    """Download from Hugging Face anonymously first so stale local tokens never cause 401s."""
+    from huggingface_hub import snapshot_download  # type: ignore[import-not-found]
+
+    try:
+        snapshot_download(repo_id=repo_id, local_dir=local_dir, token=False)
+    except Exception:
+        snapshot_download(repo_id=repo_id, local_dir=local_dir)
+
+
 def download_models(
     config: AppConfig,
     target: Literal["llm", "stt", "all"] = "all",
+    *,
+    llm_repo: str | None = None,
+    stt_repo: str | None = None,
 ) -> list[str]:
     """Download pre-quantized OpenVINO IR models from Hugging Face into `models/`."""
     try:
-        from huggingface_hub import snapshot_download  # type: ignore[import-not-found]
+        import huggingface_hub as _hf  # type: ignore[import-not-found]  # noqa: F401
     except ImportError as exc:
         raise RuntimeError("huggingface-hub is not installed. Run: uv sync --extra ai") from exc
+
+    chosen_llm = (llm_repo or config.llm_repo_id).strip()
+    chosen_stt = (stt_repo or config.stt_repo_id).strip()
 
     downloaded: list[str] = []
     if target in ("llm", "all"):
         config.paths.llm_model_dir.mkdir(parents=True, exist_ok=True)
-        snapshot_download(
-            repo_id=config.llm_repo_id,
-            local_dir=str(config.paths.llm_model_dir),
-        )
-        downloaded.append(f"LLM ({config.llm_repo_id}) -> {config.paths.llm_model_dir}")
+        print(f"Downloading LLM '{chosen_llm}' -> {config.paths.llm_model_dir} ...")
+        _snapshot_public_safe(repo_id=chosen_llm, local_dir=str(config.paths.llm_model_dir))
+        downloaded.append(f"LLM ({chosen_llm}) -> {config.paths.llm_model_dir}")
 
     if target in ("stt", "all"):
         config.paths.stt_model_dir.mkdir(parents=True, exist_ok=True)
-        snapshot_download(
-            repo_id=config.stt_repo_id,
-            local_dir=str(config.paths.stt_model_dir),
-        )
-        downloaded.append(f"STT ({config.stt_repo_id}) -> {config.paths.stt_model_dir}")
+        print(f"Downloading STT '{chosen_stt}' -> {config.paths.stt_model_dir} ...")
+        _snapshot_public_safe(repo_id=chosen_stt, local_dir=str(config.paths.stt_model_dir))
+        downloaded.append(f"STT ({chosen_stt}) -> {config.paths.stt_model_dir}")
 
     return downloaded

@@ -53,22 +53,30 @@ class OpenVinoChunkEngine:
         pipe, device = self._ensure_pipeline()
         clipped_input = text.strip()[:4500]
         system_prompt = CHUNK_EXTRACTION_SYSTEM_PROMPT.format(count=count)
-        full_prompt = (
-            f"<|im_start|>system\n{system_prompt}<|im_end|>\n"
-            f"<|im_start|>user\nInput themes/text (DO NOT copy sentences verbatim; "
+        user_msg = (
+            f"/no_think\nInput themes/text (DO NOT copy sentences verbatim; "
             f"extract {count} reusable chunks and write brand-new examples):\n\n"
-            f"{clipped_input}<|im_end|>\n"
-            f"<|im_start|>assistant\n[\n"
+            f"{clipped_input}"
         )
+
+        messages = [
+            {"role": "system", "content": system_prompt},
+            {"role": "user", "content": user_msg},
+        ]
+        try:
+            tokenizer = pipe.get_tokenizer()  # type: ignore[attr-defined]
+            full_prompt = tokenizer.apply_chat_template(messages, add_generation_prompt=True)
+        except Exception:
+            full_prompt = (
+                f"<|im_start|>system\n{system_prompt}<|im_end|>\n"
+                f"<|im_start|>user\n{user_msg}<|im_end|>\n"
+                f"<|im_start|>assistant\n"
+            )
 
         gen_config = ov_genai.GenerationConfig()
         gen_config.max_new_tokens = self.config.max_new_tokens
         gen_config.do_sample = False
 
         raw_result = pipe.generate(full_prompt, gen_config)  # type: ignore[attr-defined]
-        raw_text = str(raw_result)
-        if not raw_text.lstrip().startswith("["):
-            raw_text = "[\n" + raw_text
-
-        items = parse_llm_chunks(raw_text)
+        items = parse_llm_chunks(str(raw_result))
         return items[:count], f"openvino:{device.lower()}"
