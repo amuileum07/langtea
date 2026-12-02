@@ -14,22 +14,22 @@
 2. **저작권 클린 아키텍처**
    - 기사나 영상 자막의 원문 문장(`original`)이나 출처 URL을 발췌하지 않습니다.
    - 2~6단어 단위의 관용 표현만 추출하고 모든 예문을 새로 합성하며, 원문 유사도 차단기(`guard.py`)가 연속 어절 복사를 자동으로 거부합니다.
-3. **미니멀 로컬 웹 스튜디오 (`langtea ui`)**
-   - 외부 웹 프레임워크 없이 표준 라이브러리만으로 동작하는 에디토리얼 스타일 웹 GUI(드릴 가리기 모드, 실시간 Guard 검증, 16kHz WAV 마이크 녹음 지원)를 제공합니다.
+3. **네이티브 데스크톱 웹앱(`pywebview`)**
+   - 브라우저 탭을 띄우지 않고 독립 데스크톱 창으로 바로 실행되며, 첫 화면에서 FSI 4단계 공부법 안내부터 청크 추출·드릴·녹음 전사·내보내기까지 순서대로 진행할 수 있습니다.
 
 ---
 
 ## 빠른 시작 (Quick Start)
 
 ```bash
-# 1. 기본 환경 동기화 (클론 즉시 웹 UI · 드릴 · Anki 추출 사용 가능)
+# 1. 기본 환경 동기화
 uv sync
 
 # 2. Git 커밋 전 개인정보/저작권 자동 차단 훅 설치
 uv run langtea hooks install
 
-# 3. 미니멀 로컬 웹 스튜디오 실행 (http://127.0.0.1:8765)
-uv run langtea ui
+# 3. 데스크톱 앱 실행 (pywebview 독립 창)
+uv run langtea
 ```
 
 ### Intel Core Ultra 로컬 AI 가속 활성화 (선택)
@@ -48,7 +48,7 @@ uv run langtea models --download all
 
 | 명령어 | 설명 |
 | --- | --- |
-| `uv run langtea ui` | 미니멀 로컬 웹 스튜디오 실행 (청크 열람·드릴·추출·녹음·내보내기) |
+| `uv run langtea` (또는 `uv run langtea ui`) | `pywebview` 데스크톱 앱 실행 (공부법 안내 · 청크 추출 · 드릴 · 녹음 · 내보내기) |
 | `uv run langtea extract <file\|url> --week 1` | 텍스트/자막에서 청크 추출 및 Guard 검증 후 `study/week01/` 저장 |
 | `uv run langtea transcribe <audio.wav> --kind retelling` | 발화 녹음을 로컬 전사하여 `private/transcripts/`에 비공개 저장 |
 | `uv run langtea export --week 1` | 주차별 Anki 바로 임포트용 `.tsv` 카드 생성 (`private/exports/`) |

@@ -11,6 +11,7 @@ requires-python = ">=3.11"
 license = { text = "MIT" }
 dependencies = [
     "numpy>=1.26.0",
+    "pywebview>=5.3.0",
     "pyyaml>=6.0.1",
 ]
 

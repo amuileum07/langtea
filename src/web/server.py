@@ -1,10 +1,14 @@
-"""Sans-IO local web router and standard-library HTTP server for LangTea Studio."""
+"""Local web router, standard-library HTTP server, and pywebview desktop launcher."""
 
 from __future__ import annotations
 
 import base64
 import json
 import mimetypes
+import os
+import subprocess
+import sys
+import threading
 import webbrowser
 from dataclasses import dataclass, field
 from datetime import date as dt_date
@@ -86,8 +90,19 @@ def _parse_doc_payload(payload: dict[str, Any]) -> ChunkDocument:
     )
 
 
+def _open_local_directory(folder: Path) -> None:
+    """Open a local workspace folder in the OS file manager."""
+    folder.mkdir(parents=True, exist_ok=True)
+    if sys.platform == "win32":
+        os.startfile(str(folder))
+    elif sys.platform == "darwin":
+        subprocess.Popen(["open", str(folder)])
+    else:
+        subprocess.Popen(["xdg-open", str(folder)])
+
+
 class StudioApp:
-    """Pure Python request router for LangTea Web Studio."""
+    """Pure Python request router for LangTea Studio."""
 
     def __init__(self, config: AppConfig) -> None:
         self.config = config
@@ -150,6 +165,7 @@ class StudioApp:
     def _handle_get(self, route: str, query: dict[str, list[str]]) -> HttpResponse:
         if route == "/api/status":
             docs = [doc for _, doc in self.repo.load_chunk_documents()]
+            transcripts = self.repo.load_transcripts()
             guard_audit = audit_public_directory(
                 self.config.paths.study_dir,
                 self.config.paths.blocklist_path,
@@ -159,6 +175,7 @@ class StudioApp:
                 {
                     "capabilities": inspect_runtime_capabilities(self.config),
                     "stats": compute_study_stats(docs),
+                    "transcript_count": len(transcripts),
                     "guard_passed": guard_audit.passed,
                     "guard_errors": guard_audit.error_count,
                     "today": dt_date.today().isoformat(),
@@ -377,6 +394,25 @@ class StudioApp:
                 {"saved_filename": saved.name, "transcript": tr_doc.to_dict()},
             )
 
+        if route == "/api/export/anki-save":
+            raw_week = body.get("week")
+            week = int(raw_week) if raw_week not in (None, "") else None
+            docs = [doc for _, doc in self.repo.load_chunk_documents(week=week)]
+            saved_path, card_count = export_anki_file(
+                docs,
+                self.config.paths.exports_dir,
+                week=week,
+            )
+            rel_path = saved_path.resolve().relative_to(self.config.paths.root.resolve()).as_posix()
+            return HttpResponse.json(
+                HTTPStatus.OK,
+                {
+                    "saved_path": rel_path,
+                    "filename": saved_path.name,
+                    "card_count": card_count,
+                },
+            )
+
         if route == "/api/export/bundle":
             date_str = str(body.get("date") or dt_date.today().isoformat()).strip()
             chunk_docs = [doc for _, doc in self.repo.load_chunk_documents(date=date_str)]
@@ -388,14 +424,33 @@ class StudioApp:
                 transcripts=transcripts,
                 blocklist=self.repo.blocklist(),
             )
+            rel_path = (
+                bundle_path.resolve().relative_to(self.config.paths.root.resolve()).as_posix()
+            )
             return HttpResponse.json(
                 HTTPStatus.OK,
                 {
                     "date": date_str,
                     "saved_filename": bundle_path.name,
+                    "saved_path": rel_path,
                     "bundle_text": bundle_text,
                 },
             )
+
+        if route == "/api/open-folder":
+            target = str(body.get("target") or "exports").strip().lower()
+            folder_map = {
+                "exports": self.config.paths.exports_dir,
+                "bundles": self.config.paths.bundles_dir,
+                "transcripts": self.config.paths.transcripts_dir,
+                "study": self.config.paths.study_dir,
+                "models": self.config.paths.models_dir,
+            }
+            chosen = folder_map.get(target)
+            if chosen is None:
+                raise ValueError(f"Unknown folder target: {target}")
+            _open_local_directory(chosen)
+            return HttpResponse.json(HTTPStatus.OK, {"opened": chosen.as_posix()})
 
         if route == "/api/guard/blocklist":
             raw_content = str(body.get("content") or "")
@@ -418,7 +473,7 @@ class StudioApp:
 
 def _make_handler(app: StudioApp) -> type[BaseHTTPRequestHandler]:
     class LangTeaRequestHandler(BaseHTTPRequestHandler):
-        server_version = "LangTeaStudio/0.1"
+        server_version = "LangTeaStudio/0.2"
 
         def log_message(self, format: str, *args: object) -> None:
             _ = (format, args)
@@ -451,7 +506,7 @@ def create_http_server(
     config: AppConfig,
     *,
     host: str = "127.0.0.1",
-    port: int = 8765,
+    port: int = 0,
 ) -> ThreadingHTTPServer:
     """Instantiate a ThreadingHTTPServer bound to the requested local interface."""
     app = StudioApp(config)
@@ -462,16 +517,43 @@ def run_web_ui(
     config: AppConfig,
     *,
     host: str = "127.0.0.1",
-    port: int = 8765,
-    open_browser: bool = True,
+    port: int = 0,
+    browser_mode: bool = False,
 ) -> None:
-    """Start the local LangTea Web Studio and optionally open it in the default browser."""
-    server = create_http_server(config, host=host, port=port)
+    """Launch LangTea Studio as a native pywebview desktop app (or browser fallback)."""
+    chosen_port = port if port > 0 else (8765 if browser_mode else 0)
+    server = create_http_server(config, host=host, port=chosen_port)
     actual_port = server.server_address[1]
     url = f"http://{host}:{actual_port}"
+
+    if not browser_mode:
+        try:
+            import webview  # type: ignore[import-not-found]
+        except ImportError:
+            browser_mode = True
+        else:
+            webview_dir = config.paths.private_dir / "webview_profile"
+            webview_dir.mkdir(parents=True, exist_ok=True)
+            server_thread = threading.Thread(target=server.serve_forever, daemon=True)
+            server_thread.start()
+            try:
+                webview.create_window(
+                    title="LangTea — Local English Chunk Studio",
+                    url=url,
+                    width=1020,
+                    height=820,
+                    min_size=(680, 560),
+                    background_color="#161616",
+                    text_select=True,
+                )
+                webview.start(private_mode=False, storage_path=str(webview_dir))
+            finally:
+                server.shutdown()
+                server.server_close()
+            return
+
     print(f"LangTea Studio running at {url} (local-only, press Ctrl+C to stop)")
-    if open_browser:
-        webbrowser.open(url)
+    webbrowser.open(url)
     try:
         server.serve_forever()
     except KeyboardInterrupt:

@@ -84,10 +84,13 @@ def test_web_studio_end_to_end_router(tmp_path: Path) -> None:
     cfg = AppConfig.load(tmp_path)
     app = StudioApp(cfg)
 
-    # 1. Static HTML & CSS served with Chan's Log styling
+    # 1. Static HTML & CSS served with onboarding study guide & Chan's Log styling
     home = app.dispatch("GET", "/")
     assert home.status == 200
-    assert "LangTea" in home.body.decode("utf-8")
+    home_html = home.body.decode("utf-8")
+    assert "어떻게 공부하나요?" in home_html
+    assert "1. 청크 추출" in home_html
+    assert "2. 내 청크장" in home_html
 
     css = app.dispatch("GET", "/style.css")
     assert css.status == 200
@@ -160,6 +163,14 @@ def test_web_studio_end_to_end_router(tmp_path: Path) -> None:
     assert bundle_resp.status == 200
     bundle_res = json.loads(bundle_resp.body.decode("utf-8"))
     assert "Evening FSI Speaking Review Bundle" in bundle_res["bundle_text"]
+
+    anki_save_resp = app.dispatch(
+        "POST",
+        "/api/export/anki-save",
+        json.dumps({"week": 1}).encode("utf-8"),
+    )
+    assert anki_save_resp.status == 200
+    assert json.loads(anki_save_resp.body.decode("utf-8"))["card_count"] == 3
 
     # 6. CLI check command passes on workspace
     assert cli_main(["check"]) == 0

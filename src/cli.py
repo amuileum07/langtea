@@ -36,7 +36,7 @@ def build_parser() -> argparse.ArgumentParser:
         prog="langtea",
         description="Local-first English chunk studio with PII & copyright guardrails.",
     )
-    sub = parser.add_subparsers(dest="command", required=True)
+    sub = parser.add_subparsers(dest="command", required=False)
 
     # 1. extract
     p_ext = sub.add_parser("extract", help="Extract safe reusable chunks into public study/")
@@ -121,11 +121,20 @@ def build_parser() -> argparse.ArgumentParser:
         help="Override Hugging Face STT repo (e.g. OpenVINO/whisper-base-fp16-ov)",
     )
 
-    # 9. ui
-    p_ui = sub.add_parser("ui", help="Launch Chan's Log style local Web Studio")
-    p_ui.add_argument("--host", default="127.0.0.1", help="Bind host (default: 127.0.0.1)")
-    p_ui.add_argument("--port", type=int, default=8765, help="Bind port (default: 8765)")
-    p_ui.add_argument("--no-browser", action="store_true", help="Do not auto-open browser tab")
+    # 9. ui (desktop app by default via pywebview)
+    p_ui = sub.add_parser("ui", help="Launch LangTea desktop app (pywebview)")
+    p_ui.add_argument("--host", default="127.0.0.1", help="Local bind host (default: 127.0.0.1)")
+    p_ui.add_argument(
+        "--port",
+        type=int,
+        default=0,
+        help="Local port (0 = auto-select free port for desktop app)",
+    )
+    p_ui.add_argument(
+        "--browser",
+        action="store_true",
+        help="Open in external web browser instead of native pywebview window",
+    )
 
     return parser
 
@@ -249,12 +258,16 @@ def main(argv: list[str] | None = None) -> int:
             print(json.dumps(caps, indent=2, ensure_ascii=False))
             return 0
 
+        if args.command is None:
+            run_web_ui(config)
+            return 0
+
         if args.command == "ui":
             run_web_ui(
                 config,
                 host=args.host,
                 port=args.port,
-                open_browser=not args.no_browser,
+                browser_mode=args.browser,
             )
             return 0
 
