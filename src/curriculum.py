@@ -7,13 +7,29 @@ import math
 from dataclasses import dataclass
 from pathlib import Path
 
-from src.schemas import DEFAULT_CURRICULUM_DECK, USER_NOTES_DECK, ChunkDocument
+from src.schemas import (
+    DEFAULT_CURRICULUM_DECK,
+    SURVIVAL_CURRICULUM_DECK,
+    USER_NOTES_DECK,
+    WORK_CURRICULUM_DECK,
+    ChunkDocument,
+)
 
 DECK_METADATA: dict[str, dict[str, str]] = {
     DEFAULT_CURRICULUM_DECK: {
         "id": DEFAULT_CURRICULUM_DECK,
-        "name": "기본 일상회화 4주",
-        "description": "28가지 일상 상황별 핵심 표현 196개와 실전 주고받기 대화문",
+        "name": "기본 일상회화",
+        "description": "4주(28상황) · 매일 쓰는 핵심 표현 196개와 실전 대화문",
+    },
+    SURVIVAL_CURRICULUM_DECK: {
+        "id": SURVIVAL_CURRICULUM_DECK,
+        "name": "긴급·트러블슈팅",
+        "description": "2주(14상황) · 수하물 분실·병원·환불·항의·협상 등 고압박 상황 98개",
+    },
+    WORK_CURRICULUM_DECK: {
+        "id": WORK_CURRICULUM_DECK,
+        "name": "대학·실무 토론",
+        "description": "2주(14상황) · 발표·Q&A·반박·코드리뷰·면접·협업 표현 98개",
     },
     USER_NOTES_DECK: {
         "id": USER_NOTES_DECK,

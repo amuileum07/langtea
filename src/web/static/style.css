@@ -578,6 +578,87 @@ p {
   margin: 0.15rem 0;
 }
 
+/* Roleplay Immersion Arena (Flat editorial style) */
+.mission-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+  margin: 0.75rem 0 1.1rem;
+}
+
+.mission-item {
+  border: 1px solid var(--border-color);
+  border-radius: 3px;
+  padding: 0.28rem 0.6rem;
+  font-family: var(--font-mono);
+  font-size: 0.8rem;
+  background-color: var(--surface-subtle);
+  color: var(--text-color);
+  cursor: help;
+}
+
+.mission-item.used {
+  border-color: var(--ok-color);
+  color: var(--ok-color);
+}
+
+.rp-feed {
+  border: 1px solid var(--border-color);
+  border-radius: 4px;
+  padding: 0.85rem 1rem;
+  margin-bottom: 1rem;
+  max-height: 430px;
+  overflow-y: auto;
+  background-color: var(--surface-subtle);
+}
+
+.rp-turn {
+  padding: 0.65rem 0.75rem;
+  margin-bottom: 0.7rem;
+  border-left: 2px solid var(--border-color);
+}
+
+.rp-turn:last-child {
+  margin-bottom: 0;
+}
+
+.rp-turn.npc {
+  border-left-color: var(--link-color);
+}
+
+.rp-turn.user {
+  border-left-color: var(--text-muted);
+}
+
+.rp-turn-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 0.25rem;
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+  color: var(--text-muted);
+}
+
+.rp-coach {
+  margin-top: 0.45rem;
+  padding: 0.45rem 0.65rem;
+  background-color: var(--code-bg);
+  border-radius: 3px;
+  font-size: 0.88rem;
+}
+
+.rp-input-row {
+  display: flex;
+  gap: 0.55rem;
+  align-items: center;
+  margin-top: 0.65rem;
+}
+
+.rp-input-row input {
+  flex: 1;
+}
+
 .drill-hidden .chunk-card {
   cursor: pointer;
 }

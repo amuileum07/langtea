@@ -91,6 +91,10 @@ class WorkspacePaths:
         return self.private_dir / "transcripts"
 
     @property
+    def roleplays_dir(self) -> Path:
+        return self.private_dir / "roleplays"
+
+    @property
     def bundles_dir(self) -> Path:
         return self.private_dir / "bundles"
 
@@ -137,6 +141,7 @@ class WorkspacePaths:
             self.raw_input_dir,
             self.audio_dir,
             self.transcripts_dir,
+            self.roleplays_dir,
             self.bundles_dir,
             self.exports_dir,
             self.ov_cache_dir,

@@ -4,6 +4,11 @@
   "use strict";
 
   const THEME_LABELS = { auto: "자동", dark: "다크", light: "라이트" };
+  const CURRICULUM_DECKS = new Set([
+    "basic-conversation",
+    "high-pressure-survival",
+    "work-and-academic",
+  ]);
 
   const state = {
     today: new Date().toISOString().slice(0, 10),
@@ -13,11 +18,15 @@
     decks: [],
     currentDeckRelPath: null,
     currentChunks: [],
+    currentTopicTitle: "",
     drillMode: false,
     ttsReady: false,
     activeAudio: null,
     activeObjectUrl: null,
     playSequenceToken: 0,
+    rpScenarios: [],
+    rpSession: null,
+    rpMicMode: false,
     previewDoc: null,
     previewSourceText: "",
     themeCycle: ["auto", "dark", "light"],
@@ -66,6 +75,7 @@
 
     if (viewName === "home") loadStatus();
     if (viewName === "deck") refreshDeckView();
+    if (viewName === "roleplay") loadRoleplayScenarios();
     if (viewName === "speak") loadTranscripts();
     if (viewName === "guard") loadGuardAudit();
   }
@@ -143,7 +153,7 @@
 
   async function playWavEndpoint(endpoint, payload, triggerBtn) {
     if (triggerBtn) triggerBtn.classList.add("playing");
-    $("stop-tts-btn").style.display = "inline-block";
+    if ($("stop-tts-btn")) $("stop-tts-btn").style.display = "inline-block";
 
     try {
       if (!state.ttsReady) {
@@ -180,15 +190,19 @@
     }
   }
 
-  async function playSingleUtterance(text, btn) {
+  async function playSingleUtterance(text, btn, speedOverride = null, voiceOverride = null) {
     stopTtsPlayback();
     const myToken = state.playSequenceToken;
     await playWavEndpoint(
       "/api/tts/speak",
-      { text, voice: currentVoice(), speed: currentSpeed() },
+      {
+        text,
+        voice: voiceOverride || currentVoice(),
+        speed: speedOverride || currentSpeed(),
+      },
       btn
     );
-    if (state.playSequenceToken === myToken) {
+    if (state.playSequenceToken === myToken && $("stop-tts-btn")) {
       $("stop-tts-btn").style.display = "none";
     }
   }
@@ -201,7 +215,7 @@
       { line_a: lineA, line_b: lineB, voice: currentVoice(), speed: currentSpeed() },
       btn
     );
-    if (state.playSequenceToken === myToken) {
+    if (state.playSequenceToken === myToken && $("stop-tts-btn")) {
       $("stop-tts-btn").style.display = "none";
     }
   }
@@ -283,10 +297,21 @@
           : "기본 내장";
 
       const deckList = data.decks || [];
-      const basic = deckList.find((d) => d.id === "basic-conversation");
-      const notes = deckList.find((d) => d.id === "my-notes");
-      if (basic) $("tab-deck-basic").textContent = `기본 일상회화 (${basic.chunk_count})`;
-      if (notes) $("tab-deck-notes").textContent = `내 추출 노트 (${notes.chunk_count})`;
+      const byId = Object.fromEntries(deckList.map((d) => [d.id, d]));
+      if (byId["basic-conversation"]) {
+        $("tab-deck-basic").textContent = `기본 일상회화 (${byId["basic-conversation"].chunk_count})`;
+      }
+      if (byId["high-pressure-survival"]) {
+        $("tab-deck-survival").textContent =
+          `긴급·트러블슈팅 (${byId["high-pressure-survival"].chunk_count})`;
+      }
+      if (byId["work-and-academic"]) {
+        $("tab-deck-work").textContent =
+          `대학·실무 토론 (${byId["work-and-academic"].chunk_count})`;
+      }
+      if (byId["my-notes"]) {
+        $("tab-deck-notes").textContent = `내 추출 노트 (${byId["my-notes"].chunk_count})`;
+      }
 
       renderCapabilitiesList(caps);
     } catch (err) {
@@ -298,7 +323,7 @@
     const rows = [
       ["OpenVINO GenAI", caps.openvino_genai_installed ? "설치됨" : "미설치"],
       ["가속 장치", (caps.available_devices || []).join(", ") || "CPU"],
-      ["청크 추출 LLM (models/llm)", caps.llm_model_ready ? "준비됨" : "미설치"],
+      ["청크 추출·롤플레이 LLM (models/llm)", caps.llm_model_ready ? "준비됨" : "미설치"],
       ["음성 인식 Whisper (models/stt)", caps.stt_model_ready ? "준비됨" : "미설치"],
       ["음성 합성 Kokoro TTS (models/tts)", caps.tts_model_ready ? "준비됨" : "미설치 (브라우저 음성 사용)"],
       ["유튜브 자막 추출 (yt-dlp)", caps.yt_dlp_installed ? "설치됨" : "미설치"],
@@ -311,7 +336,7 @@
       .join("");
   }
 
-  /* 1. 청크장 */
+  /* 1. 청크장 (기본 3종 + 내 추출 노트) */
   async function refreshDeckView() {
     stopTtsPlayback();
     $("deck-detail-pane").style.display = "none";
@@ -320,10 +345,10 @@
       tab.classList.toggle("active", tab.dataset.deck === state.activeDeck);
     });
 
-    if (state.activeDeck === "basic-conversation") {
+    if (CURRICULUM_DECKS.has(state.activeDeck)) {
       $("curriculum-pane").style.display = "block";
       $("user-notes-pane").style.display = "none";
-      await loadCurriculum();
+      await loadCurriculum(state.activeDeck);
     } else {
       $("curriculum-pane").style.display = "none";
       $("user-notes-pane").style.display = "block";
@@ -331,8 +356,8 @@
     }
   }
 
-  async function loadCurriculum() {
-    const plan = await api("/api/curriculum?deck=basic-conversation");
+  async function loadCurriculum(deckId) {
+    const plan = await api(`/api/curriculum?deck=${encodeURIComponent(deckId)}`);
     applyCurriculumPlan(plan);
   }
 
@@ -409,6 +434,7 @@
 
     state.currentCurrDayNo = dayNo;
     state.currentDeckRelPath = null;
+    state.currentTopicTitle = session.title;
 
     $("deck-list-pane").style.display = "none";
     $("deck-detail-pane").style.display = "block";
@@ -449,7 +475,7 @@
 
     const listEl = $("deck-list");
     if (!state.decks.length) {
-      listEl.innerHTML = `<li class="muted" style="padding:1rem 0">아직 직접 추가한 노트가 없습니다. '2. 청크 추가'에서 새 노트를 만들어 보세요.</li>`;
+      listEl.innerHTML = `<li class="muted" style="padding:1rem 0">아직 직접 추가한 노트가 없습니다. '3. 청크 추가'에서 새 노트를 만들어 보세요.</li>`;
       return;
     }
 
@@ -480,6 +506,7 @@
     state.currentDeckRelPath = data.rel_path;
     state.currentCurrDayNo = null;
     state.activeDeck = data.doc.deck || "my-notes";
+    state.currentTopicTitle = data.doc.topic;
     const doc = data.doc;
 
     document.querySelectorAll(".view-panel").forEach((el) => {
@@ -593,7 +620,182 @@
     $("drill-hint").style.display = state.drillMode ? "block" : "none";
   }
 
-  /* 2. 청크 추가 */
+  /* 2. 실전 롤플레이 (CIA/FSI Voice Immersion) */
+  async function loadRoleplayScenarios() {
+    const data = await api("/api/roleplay/scenarios");
+    state.rpScenarios = data.scenarios || [];
+    populateRoleplayScenarioDropdown();
+  }
+
+  function populateRoleplayScenarioDropdown() {
+    const deckVal = $("rp-deck-select").value;
+    if (deckVal === "custom") {
+      $("rp-scenario-wrap").style.display = "none";
+      $("rp-custom-wrap").style.display = "block";
+      return;
+    }
+    $("rp-scenario-wrap").style.display = "block";
+    $("rp-custom-wrap").style.display = "none";
+
+    const filtered = state.rpScenarios.filter((s) => s.deck === deckVal);
+    $("rp-scenario-select").innerHTML = filtered
+      .map(
+        (s) =>
+          `<option value="${s.day}">Day ${s.day} · ${escapeHtml(s.topic)} (${s.chunk_count}개)</option>`
+      )
+      .join("");
+  }
+
+  async function startRoleplayWithPayload(payload) {
+    const statusEl = $("rp-status");
+    $("rp-start-btn").disabled = true;
+    statusEl.innerHTML = `<div class="status-line">상대방 역할을 준비하는 중입니다... (첫 실행 시 로컬 LLM 로딩에 잠시 걸릴 수 있습니다)</div>`;
+    try {
+      const res = await api("/api/roleplay/start", { method: "POST", body: payload });
+      state.rpSession = res.session;
+      statusEl.innerHTML = "";
+      $("rp-setup-box").style.display = "none";
+      $("rp-arena").style.display = "block";
+      renderRoleplayArena();
+
+      const firstTurn = state.rpSession.turns[0];
+      if (firstTurn && $("rp-autoplay-chk").checked) {
+        playSingleUtterance(
+          firstTurn.text,
+          null,
+          state.rpSession.recommended_speed || 1.0,
+          "am_michael"
+        );
+      }
+    } catch (err) {
+      statusEl.innerHTML = `<div class="status-line err">시작 실패: ${escapeHtml(err.message)}</div>`;
+    } finally {
+      $("rp-start-btn").disabled = false;
+    }
+  }
+
+  function renderRoleplayArena() {
+    const s = state.rpSession;
+    if (!s) return;
+
+    $("rp-active-title").textContent = s.scenario_title;
+    $("rp-turn-badge").textContent =
+      `턴 ${s.user_turn_count}/${s.max_turns} · 미션 ${s.used_count}/${s.mission_chunks.length} · ${s.engine_label}`;
+
+    $("rp-mission-strip").innerHTML = (s.mission_chunks || [])
+      .map(
+        (m) => `
+        <span class="mission-item ${m.used ? "used" : ""}" title="${escapeHtml(m.meaning_ko || m.example)}">
+          ${m.used ? "✓ " : ""}${escapeHtml(m.chunk)}
+        </span>
+      `
+      )
+      .join("");
+
+    const feed = $("rp-feed");
+    feed.innerHTML = (s.turns || [])
+      .map((t, idx) => {
+        if (t.role === "npc") {
+          return `
+            <div class="rp-turn npc">
+              <div class="rp-turn-head">
+                <span>상대방</span>
+                <button class="play-chip rp-play-btn" data-text="${escapeHtml(t.text)}" data-voice="am_michael">▶ 다시 듣기</button>
+              </div>
+              <div>${escapeHtml(t.text)}</div>
+            </div>
+          `;
+        }
+        const badge =
+          t.newly_used_chunks && t.newly_used_chunks.length
+            ? `<span class="done-mark">미션 달성: ${escapeHtml(t.newly_used_chunks.join(", "))}</span>`
+            : "";
+        const coachHtml =
+          t.feedback_ko || t.better_en
+            ? `
+              <div class="rp-coach">
+                ${t.feedback_ko ? `<div><strong>코칭:</strong> ${escapeHtml(t.feedback_ko)}</div>` : ""}
+                ${
+                  t.better_en
+                    ? `<div><strong>자연스러운 표현:</strong> ${escapeHtml(t.better_en)} <button class="play-chip rp-play-btn" data-text="${escapeHtml(t.better_en)}" data-voice="af_heart">▶ 따라 듣기</button></div>`
+                    : ""
+                }
+              </div>
+            `
+            : "";
+
+        return `
+          <div class="rp-turn user" data-turn="${idx}">
+            <div class="rp-turn-head">
+              <span>나</span>
+              ${badge}
+            </div>
+            <div>${escapeHtml(t.text)}</div>
+            ${coachHtml}
+          </div>
+        `;
+      })
+      .join("");
+
+    feed.querySelectorAll(".rp-play-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        playSingleUtterance(
+          btn.dataset.text,
+          btn,
+          s.recommended_speed || 1.0,
+          btn.dataset.voice || null
+        );
+      });
+    });
+    feed.scrollTop = feed.scrollHeight;
+
+    const done = Boolean(s.is_finished);
+    $("rp-input-box").style.display = done ? "none" : "block";
+    if (done) {
+      $("rp-status").innerHTML =
+        `<div class="status-line ok">롤플레이 완료! 미션 표현 ${s.used_count}/${s.mission_chunks.length}개를 사용했습니다. 우측 '비공개 기록 저장'으로 복습 로그를 남길 수 있습니다.</div>`;
+    }
+  }
+
+  async function submitRoleplayTurn(payload) {
+    if (!state.rpSession) return;
+    const statusEl = $("rp-status");
+    $("rp-send-text-btn").disabled = true;
+    $("rp-mic-start-btn").disabled = true;
+    statusEl.innerHTML = `<div class="status-line">상대방 응답과 즉석 교정을 생성하는 중입니다...</div>`;
+
+    try {
+      const res = await api("/api/roleplay/turn", {
+        method: "POST",
+        body: {
+          session_id: state.rpSession.session_id,
+          engine: $("rp-engine-select").value,
+          ...payload,
+        },
+      });
+      state.rpSession = res.session;
+      statusEl.innerHTML = "";
+      $("rp-text-input").value = "";
+      renderRoleplayArena();
+
+      const lastTurn = state.rpSession.turns[state.rpSession.turns.length - 1];
+      if (lastTurn && lastTurn.role === "npc" && $("rp-autoplay-chk").checked) {
+        playSingleUtterance(
+          lastTurn.text,
+          null,
+          state.rpSession.recommended_speed || 1.0,
+          "am_michael"
+        );
+      }
+    } catch (err) {
+      statusEl.innerHTML = `<div class="status-line err">응답 오류: ${escapeHtml(err.message)}</div>`;
+    } finally {
+      $("rp-send-text-btn").disabled = false;
+      $("rp-mic-start-btn").disabled = false;
+    }
+  }
+
+  /* 3. 청크 추가 */
   function renderEditableChunks() {
     const doc = state.previewDoc;
     if (!doc) return;
@@ -714,7 +916,7 @@
     }
   }
 
-  /* 3. 말하기 기록 */
+  /* Shared 16kHz Mono PCM WAV Recorder (used by both Speak tab & Roleplay tab) */
   function encodeMonoWav16k(float32Samples, inputSampleRate) {
     const targetRate = 16000;
     let samples = float32Samples;
@@ -765,7 +967,8 @@
     return btoa(binary);
   }
 
-  async function startRecording() {
+  async function beginMicCapture(timerElId) {
+    stopTtsPlayback();
     state.mediaStream = await navigator.mediaDevices.getUserMedia({ audio: true });
     state.audioCtx = new (window.AudioContext || window.webkitAudioContext)();
     const source = state.audioCtx.createMediaStreamSource(state.mediaStream);
@@ -780,23 +983,17 @@
     source.connect(state.processor);
     state.processor.connect(state.audioCtx.destination);
     state.recStartTime = Date.now();
-    $("rec-start-btn").disabled = true;
-    $("rec-stop-btn").disabled = false;
 
     state.recTimerId = setInterval(() => {
       const sec = Math.floor((Date.now() - state.recStartTime) / 1000);
       const mm = String(Math.floor(sec / 60)).padStart(2, "0");
       const ss = String(sec % 60).padStart(2, "0");
-      $("rec-timer").textContent = `녹음 중 ${mm}:${ss}`;
+      $(timerElId).textContent = `녹음 중 ${mm}:${ss}`;
     }, 300);
   }
 
-  async function stopRecordingAndTranscribe() {
+  async function endMicCapture() {
     clearInterval(state.recTimerId);
-    $("rec-stop-btn").disabled = true;
-    $("rec-start-btn").disabled = false;
-    $("rec-timer").textContent = "변환 중...";
-
     const sampleRate = state.audioCtx ? state.audioCtx.sampleRate : 16000;
     if (state.processor) state.processor.disconnect();
     if (state.mediaStream) state.mediaStream.getTracks().forEach((t) => t.stop());
@@ -809,10 +1006,7 @@
       merged.set(arr, pos);
       pos += arr.length;
     }
-
-    const wavBytes = encodeMonoWav16k(merged, sampleRate);
-    await submitWavForTranscription(wavBytes);
-    $("rec-timer").textContent = "00:00";
+    return encodeMonoWav16k(merged, sampleRate);
   }
 
   async function submitWavForTranscription(wavUint8) {
@@ -858,7 +1052,7 @@
       .join("");
   }
 
-  /* 5. 설정 */
+  /* 6. 설정 */
   async function loadGuardAudit() {
     const data = await api("/api/guard/audit");
     const rep = data.report;
@@ -891,7 +1085,7 @@
     const plan = await api("/api/curriculum/pace", {
       method: "POST",
       body: {
-        deck: "basic-conversation",
+        deck: state.activeDeck,
         difficulty,
         custom_daily_chunks: customDaily,
       },
@@ -928,6 +1122,20 @@
     $("play-all-btn").addEventListener("click", () => playAllChunksSequentially());
     $("stop-tts-btn").addEventListener("click", () => stopTtsPlayback());
 
+    $("launch-day-roleplay-btn").addEventListener("click", async () => {
+      const topic = state.currentTopicTitle || "English Roleplay";
+      const missions = (state.currentChunks || []).slice(0, 5);
+      switchView("roleplay");
+      await startRoleplayWithPayload({
+        scenario_title: topic,
+        scenario_brief: `Practice speaking naturally in the situation: ${topic}`,
+        mission_chunks: missions,
+        pressure: $("rp-pressure-select").value,
+        max_turns: Number($("rp-turns-select").value || 6),
+        engine: $("rp-engine-select").value,
+      });
+    });
+
     $("pace-select").addEventListener("change", () => updatePaceSetting());
     $("custom-daily-input").addEventListener("change", () => updatePaceSetting());
     $("curr-week-filter").addEventListener("change", () => renderCurriculumList());
@@ -955,12 +1163,95 @@
           completed: !session.completed,
         },
       });
-      const refreshed = await api("/api/curriculum?deck=basic-conversation");
+      const refreshed = await api(`/api/curriculum?deck=${encodeURIComponent(state.activeDeck)}`);
       applyCurriculumPlan(refreshed);
       openCurriculumDay(state.currentCurrDayNo);
       await loadStatus();
     });
 
+    /* Roleplay events */
+    $("rp-deck-select").addEventListener("change", () => populateRoleplayScenarioDropdown());
+
+    $("rp-start-btn").addEventListener("click", async () => {
+      const deckVal = $("rp-deck-select").value;
+      const pressure = $("rp-pressure-select").value;
+      const maxTurns = Number($("rp-turns-select").value || 6);
+      const engine = $("rp-engine-select").value;
+
+      if (deckVal === "custom") {
+        const customPrompt = $("rp-custom-input").value.trim();
+        if (!customPrompt) {
+          $("rp-status").innerHTML = `<div class="status-line err">원하는 롤플레이 상황을 입력해 주세요.</div>`;
+          return;
+        }
+        await startRoleplayWithPayload({
+          scenario_title: customPrompt.slice(0, 42),
+          scenario_brief: customPrompt,
+          pressure,
+          max_turns: maxTurns,
+          engine,
+        });
+      } else {
+        await startRoleplayWithPayload({
+          deck: deckVal,
+          day: Number($("rp-scenario-select").value || 1),
+          pressure,
+          max_turns: maxTurns,
+          engine,
+        });
+      }
+    });
+
+    $("rp-reset-btn").addEventListener("click", () => {
+      stopTtsPlayback();
+      state.rpSession = null;
+      $("rp-arena").style.display = "none";
+      $("rp-setup-box").style.display = "block";
+      $("rp-status").innerHTML = "";
+    });
+
+    $("rp-send-text-btn").addEventListener("click", () => {
+      const txt = $("rp-text-input").value.trim();
+      if (txt) submitRoleplayTurn({ text: txt });
+    });
+
+    $("rp-text-input").addEventListener("keydown", (e) => {
+      if (e.key === "Enter" && !e.shiftKey) {
+        e.preventDefault();
+        const txt = $("rp-text-input").value.trim();
+        if (txt) submitRoleplayTurn({ text: txt });
+      }
+    });
+
+    $("rp-mic-start-btn").addEventListener("click", async () => {
+      try {
+        await beginMicCapture("rp-mic-timer");
+        $("rp-mic-start-btn").disabled = true;
+        $("rp-mic-stop-btn").disabled = false;
+      } catch (err) {
+        $("rp-status").innerHTML = `<div class="status-line err">마이크 오류: ${escapeHtml(err.message)}</div>`;
+      }
+    });
+
+    $("rp-mic-stop-btn").addEventListener("click", async () => {
+      $("rp-mic-stop-btn").disabled = true;
+      $("rp-mic-timer").textContent = "음성 인식 중...";
+      const wavBytes = await endMicCapture();
+      await submitRoleplayTurn({ wav_base64: uint8ToBase64(wavBytes) });
+      $("rp-mic-timer").textContent = "00:00";
+    });
+
+    $("rp-save-log-btn").addEventListener("click", async () => {
+      if (!state.rpSession) return;
+      const res = await api("/api/roleplay/save", {
+        method: "POST",
+        body: { session_id: state.rpSession.session_id },
+      });
+      $("rp-status").innerHTML =
+        `<div class="status-line ok">비공개 로그 저장됨: ${escapeHtml(res.saved_path)}</div>`;
+    });
+
+    /* Folder open & deck detail */
     document.querySelectorAll(".open-dir-btn").forEach((btn) => {
       btn.addEventListener("click", async () => {
         try {
@@ -976,7 +1267,6 @@
 
     $("go-extract-btn").addEventListener("click", () => switchView("extract"));
     $("week-filter").addEventListener("change", () => loadUserNotes());
-
     $("back-to-list-btn").addEventListener("click", () => refreshDeckView());
 
     $("toggle-drill-btn").addEventListener("click", () => {
@@ -999,6 +1289,7 @@
       await refreshDeckView();
     });
 
+    /* Extract events */
     $("run-extract-btn").addEventListener("click", async () => {
       const source = $("ext-source").value.trim();
       const statusEl = $("extract-status");
@@ -1107,15 +1398,25 @@
       }
     });
 
+    /* Speak tab events */
     $("rec-start-btn").addEventListener("click", async () => {
       try {
-        await startRecording();
+        await beginMicCapture("rec-timer");
+        $("rec-start-btn").disabled = true;
+        $("rec-stop-btn").disabled = false;
       } catch (err) {
         $("speak-status").innerHTML = `<div class="status-line err">마이크 오류: ${escapeHtml(err.message)}</div>`;
       }
     });
 
-    $("rec-stop-btn").addEventListener("click", () => stopRecordingAndTranscribe());
+    $("rec-stop-btn").addEventListener("click", async () => {
+      $("rec-stop-btn").disabled = true;
+      $("rec-start-btn").disabled = false;
+      $("rec-timer").textContent = "변환 중...";
+      const wavBytes = await endMicCapture();
+      await submitWavForTranscription(wavBytes);
+      $("rec-timer").textContent = "00:00";
+    });
 
     $("wav-upload-input").addEventListener("change", async (e) => {
       const file = e.target.files && e.target.files[0];
@@ -1147,6 +1448,7 @@
       }
     });
 
+    /* Export & Guard */
     $("save-anki-btn").addEventListener("click", async () => {
       const deckVal = $("export-deck-select").value;
       const w = $("export-week-input").value.trim();

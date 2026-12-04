@@ -27,9 +27,13 @@ from src.curriculum import (
     save_progress_state,
 )
 from src.engines import (
+    PRESSURE_PROFILES,
     VOICE_CATALOG,
     EngineMode,
+    OpenVinoChunkEngine,
+    OpenVinoSpeechEngine,
     OpenVinoTtsEngine,
+    RoleplayManager,
     create_chunk_engine,
     create_speech_engine,
     inspect_runtime_capabilities,
@@ -50,6 +54,7 @@ from src.ingest import ingest_source
 from src.parser import render_chunk_markdown
 from src.repository import GuardViolationError, StudyRepository
 from src.schemas import (
+    CURRICULUM_DECK_IDS,
     DEFAULT_CURRICULUM_DECK,
     USER_NOTES_DECK,
     VALID_TRANSCRIPT_KINDS,
@@ -123,7 +128,10 @@ class StudioApp:
     def __init__(self, config: AppConfig) -> None:
         self.config = config
         self.repo = StudyRepository(config.paths)
+        self.llm = OpenVinoChunkEngine(config)
+        self.stt = OpenVinoSpeechEngine(config)
         self.tts = OpenVinoTtsEngine(config)
+        self.roleplay = RoleplayManager(self.llm, config.paths.roleplays_dir)
 
     def dispatch(self, method: str, raw_url: str, body_bytes: bytes = b"") -> HttpResponse:
         parsed = urlparse(raw_url)
@@ -211,6 +219,35 @@ class StudioApp:
                 {
                     "available": self.tts.is_available(),
                     "voices": list(VOICE_CATALOG),
+                },
+            )
+
+        if route == "/api/roleplay/scenarios":
+            deck_summaries = self.repo.list_decks_summary()
+            deck_name_map = {str(d["id"]): str(d["name"]) for d in deck_summaries}
+            scenarios: list[dict[str, object]] = []
+            for deck_id in CURRICULUM_DECK_IDS:
+                for _path, doc in self.repo.load_chunk_documents(deck=deck_id):
+                    scenarios.append(
+                        {
+                            "deck": deck_id,
+                            "deck_name": deck_name_map.get(deck_id, deck_id),
+                            "week": doc.week,
+                            "day": doc.day or 1,
+                            "topic": doc.topic,
+                            "tags": doc.tags,
+                            "chunk_count": len(doc.chunks),
+                        }
+                    )
+            return HttpResponse.json(
+                HTTPStatus.OK,
+                {
+                    "llm_ready": self.llm.is_available(),
+                    "stt_ready": self.config.paths.stt_model_dir.is_dir()
+                    and any(self.config.paths.stt_model_dir.glob("*.xml")),
+                    "tts_ready": self.tts.is_available(),
+                    "pressures": list(PRESSURE_PROFILES.values()),
+                    "scenarios": scenarios,
                 },
             )
 
@@ -401,8 +438,11 @@ class StudioApp:
                 else [str(t).strip() for t in raw_tags if str(t).strip()]
             )
 
-            engine = create_chunk_engine(self.config, mode=engine_mode)
-            items, engine_label = engine.extract_chunks(clean_text, count=count)
+            if (engine_mode == "auto" and self.llm.is_available()) or engine_mode == "openvino":
+                items, engine_label = self.llm.extract_chunks(clean_text, count=count)
+            else:
+                engine = create_chunk_engine(self.config, mode=engine_mode)
+                items, engine_label = engine.extract_chunks(clean_text, count=count)
             doc = ChunkDocument(
                 deck=USER_NOTES_DECK,
                 date=date_str,
@@ -467,8 +507,14 @@ class StudioApp:
             if not wav_b64:
                 raise ValueError("Missing wav_base64 audio payload.")
             pcm_16k, duration_sec = load_wav_bytes(base64.b64decode(wav_b64))
-            stt_engine = create_speech_engine(self.config, mode=engine_mode_stt)
-            text, engine_used = stt_engine.transcribe(pcm_16k, duration_sec)
+            has_stt = self.config.paths.stt_model_dir.is_dir() and any(
+                self.config.paths.stt_model_dir.glob("*.xml")
+            )
+            if (engine_mode_stt == "auto" and has_stt) or engine_mode_stt == "openvino":
+                text, engine_used = self.stt.transcribe(pcm_16k, duration_sec)
+            else:
+                stt_engine = create_speech_engine(self.config, mode=engine_mode_stt)
+                text, engine_used = stt_engine.transcribe(pcm_16k, duration_sec)
             tr_doc = TranscriptDocument(
                 date=date_str,
                 kind=kind,
@@ -558,6 +604,7 @@ class StudioApp:
                 "exports": self.config.paths.exports_dir,
                 "bundles": self.config.paths.bundles_dir,
                 "transcripts": self.config.paths.transcripts_dir,
+                "roleplays": self.config.paths.roleplays_dir,
                 "study": self.config.paths.study_dir,
                 "models": self.config.paths.models_dir,
             }
@@ -595,6 +642,87 @@ class StudioApp:
                 body=wav_bytes,
                 content_type="audio/wav",
                 headers={"Cache-Control": "no-store"},
+            )
+
+        if route == "/api/roleplay/start":
+            pressure = str(body.get("pressure") or "realistic").strip()
+            max_turns = max(3, min(10, int(body.get("max_turns") or 6)))
+            use_llm = str(body.get("engine") or "auto") != "heuristic"
+
+            mission_items: list[ChunkItem] = []
+            scenario_title = str(body.get("scenario_title") or "").strip()
+            scenario_brief = str(body.get("scenario_brief") or "").strip()
+
+            raw_missions = body.get("mission_chunks")
+            if isinstance(raw_missions, list) and raw_missions:
+                mission_items = [
+                    ChunkItem.from_dict(m) for m in raw_missions if isinstance(m, dict)
+                ]
+            else:
+                deck_id = str(body.get("deck") or DEFAULT_CURRICULUM_DECK).strip()
+                day_no = int(body.get("day") or 1)
+                docs = [doc for _, doc in self.repo.load_chunk_documents(deck=deck_id)]
+                chosen = next((d for d in docs if d.day == day_no), docs[0] if docs else None)
+                if chosen is not None:
+                    scenario_title = scenario_title or chosen.topic
+                    tags_str = ", ".join(chosen.tags)
+                    scenario_brief = scenario_brief or (
+                        f"Everyday English roleplay around '{chosen.topic}' ({tags_str})"
+                    )
+                    mission_items = list(chosen.chunks[:5])
+
+            if not scenario_title:
+                scenario_title = "Free English Conversation"
+            if not scenario_brief:
+                scenario_brief = scenario_title
+
+            session = self.roleplay.start_session(
+                scenario_title=scenario_title,
+                scenario_brief=scenario_brief,
+                mission_chunks=mission_items,
+                pressure=pressure,
+                max_turns=max_turns,
+                use_llm=use_llm,
+            )
+            return HttpResponse.json(HTTPStatus.OK, {"session": session.to_dict()})
+
+        if route == "/api/roleplay/turn":
+            session_id = str(body.get("session_id") or "").strip()
+            user_text = str(body.get("text") or "").strip()
+            wav_b64 = str(body.get("wav_base64") or "").strip()
+            use_llm = str(body.get("engine") or "auto") != "heuristic"
+
+            if not user_text and wav_b64:
+                pcm_16k, duration_sec = load_wav_bytes(base64.b64decode(wav_b64))
+                has_stt = self.config.paths.stt_model_dir.is_dir() and any(
+                    self.config.paths.stt_model_dir.glob("*.xml")
+                )
+                if has_stt:
+                    user_text, _ = self.stt.transcribe(pcm_16k, duration_sec)
+                else:
+                    stt_fb = create_speech_engine(self.config, mode="heuristic")
+                    user_text, _ = stt_fb.transcribe(pcm_16k, duration_sec)
+
+            if not user_text:
+                raise ValueError("음성 또는 텍스트 대답이 비어 있습니다.")
+
+            session = self.roleplay.submit_user_turn(
+                session_id,
+                user_text,
+                use_llm=use_llm,
+            )
+            return HttpResponse.json(
+                HTTPStatus.OK,
+                {"transcribed_text": user_text, "session": session.to_dict()},
+            )
+
+        if route == "/api/roleplay/save":
+            session_id = str(body.get("session_id") or "").strip()
+            saved = self.roleplay.save_private_log(session_id)
+            rel_path = saved.resolve().relative_to(self.config.paths.root.resolve()).as_posix()
+            return HttpResponse.json(
+                HTTPStatus.OK,
+                {"saved_path": rel_path, "filename": saved.name},
             )
 
         if route == "/api/guard/blocklist":

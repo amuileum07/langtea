@@ -15,10 +15,12 @@ from src.engines.heuristic import HeuristicChunkEngine, PlaceholderSpeechEngine
 from src.engines.openvino_llm import OpenVinoChunkEngine
 from src.engines.openvino_stt import OpenVinoSpeechEngine
 from src.engines.openvino_tts import VOICE_CATALOG, OpenVinoTtsEngine
+from src.engines.roleplay import PRESSURE_PROFILES, RoleplayManager, detect_used_chunks
 
 EngineMode = Literal["auto", "openvino", "heuristic"]
 
 __all__ = [
+    "PRESSURE_PROFILES",
     "VOICE_CATALOG",
     "ChunkEngine",
     "EngineMode",
@@ -27,9 +29,11 @@ __all__ = [
     "OpenVinoSpeechEngine",
     "OpenVinoTtsEngine",
     "PlaceholderSpeechEngine",
+    "RoleplayManager",
     "SpeechEngine",
     "create_chunk_engine",
     "create_speech_engine",
+    "detect_used_chunks",
     "download_models",
     "inspect_runtime_capabilities",
 ]

@@ -19,9 +19,10 @@
         <div class="nav-links">
           <button class="nav-link active" data-view="home">안내</button>
           <button class="nav-link" data-view="deck">1. 청크장</button>
-          <button class="nav-link" data-view="extract">2. 청크 추가</button>
-          <button class="nav-link" data-view="speak">3. 말하기 기록</button>
-          <button class="nav-link" data-view="export">4. 내보내기</button>
+          <button class="nav-link" data-view="roleplay">2. 실전 롤플레이</button>
+          <button class="nav-link" data-view="extract">3. 청크 추가</button>
+          <button class="nav-link" data-view="speak">4. 말하기 기록</button>
+          <button class="nav-link" data-view="export">5. 내보내기</button>
         </div>
         <div class="nav-right">
           <button class="nav-link" data-view="guard">설정</button>
@@ -35,7 +36,7 @@
       <section class="view-panel active" id="view-home">
         <h1>영어 표현 노트, LangTea</h1>
         <p class="page-lead">
-          자주 쓰이는 2~6단어 영어 표현(청크)을 음성으로 듣고 입으로 익히며, 직접 말해 본 기록을 남기는 로컬 학습 앱입니다. 기본 일상회화 196개 표현과 상황별 대화문이 들어 있어 바로 시작할 수 있습니다.
+          자주 쓰이는 2~6단어 영어 표현을 음성으로 익히고, 로컬 AI 상대방과 실전 대화로 압박 훈련까지 이어가는 학습 앱입니다. 기본 일상회화·긴급 트러블슈팅·대학/실무 토론 56개 상황(392개 표현)이 기본 탑재되어 있습니다.
         </p>
 
         <div class="summary-grid">
@@ -59,16 +60,16 @@
 
         <h2 class="lined" style="margin-top: 0">어떻게 공부하나요</h2>
         <p class="muted" style="font-size: 0.93rem">
-          단어를 낱개로 외우기보다 자주 쓰이는 표현 묶음을 평서문·과거형·질문 세 가지로 입에 붙이는 순서로 구성했습니다.
+          표현을 귀와 입에 붙인 직후, 실제 대화가 오가는 롤플레이에서 미션 표현을 강제로 꺼내 쓰는 흐름으로 설계했습니다.
         </p>
 
         <div class="step-grid">
           <div class="step-card">
             <div class="step-body">
-              <span class="step-num">01 · 기본 청크장 또는 내 노트 고르기</span>
+              <span class="step-num">01 · 기본 청크장 3종으로 표현 체화</span>
               <h3>음성으로 억양을 익히고 뜻만 본 채 먼저 말해 보기</h3>
               <p class="step-desc">
-                <strong>기본 일상회화(196개)</strong> 청크장에서 난이도를 고르면 1주부터 10주까지 기간이 조절됩니다. 로컬 음성 모델로 표현·예문·2인 대화를 듣고 '영어 가리기'로 직접 말해 보세요.
+                <strong>기본 일상회화(196) · 긴급 트러블슈팅(98) · 대학·실무 토론(98)</strong> 중 원하는 코스를 고르고 난이도(학습 기간)를 조절하세요. 원어민 2인 대화를 듣고 '영어 가리기'로 입에 붙입니다.
               </p>
             </div>
             <button class="btn btn-primary jump-btn" data-jump="deck">청크장 열기</button>
@@ -76,10 +77,21 @@
 
           <div class="step-card">
             <div class="step-body">
-              <span class="step-num">02 · 읽고 들은 내용에서 표현 추가</span>
-              <h3>기사·원서·유튜브 자막에서 새 청크 뽑기</h3>
+              <span class="step-num">02 · 로컬 AI와 고압박 실전 대화 (CIA/FSI 훈련)</span>
+              <h3>미션 표현을 써서 돌발 상황 받아치기</h3>
               <p class="step-desc">
-                평소 읽은 영어 글이나 유튜브 링크를 넣으면 쓸 만한 표현과 새 예문 세 문장을 추려 '내 추출 노트'에 저장합니다.
+                로컬 LLM·Whisper·Kokoro가 한 번에 연동되어 수하물 분실, 환불 항의, 세미나 Q&amp;A 같은 상황을 음성으로 주고받습니다. 턴마다 미션 표현 사용 체크와 원어민 교정을 바로 받습니다.
+              </p>
+            </div>
+            <button class="btn jump-btn" data-jump="roleplay">롤플레이 시작</button>
+          </div>
+
+          <div class="step-card">
+            <div class="step-body">
+              <span class="step-num">03 · 내 자료에서 표현 추가 &amp; 요약 말하기</span>
+              <h3>읽은 글·유튜브에서 청크 추출하고 1~3분 발화 남기기</h3>
+              <p class="step-desc">
+                직접 읽은 기사나 유튜브 자막을 '내 추출 노트'로 정리하고, 배운 표현을 섞어 요약 말하기를 녹음해 둡니다.
               </p>
             </div>
             <button class="btn jump-btn" data-jump="extract">청크 추가</button>
@@ -87,21 +99,10 @@
 
           <div class="step-card">
             <div class="step-body">
-              <span class="step-num">03 · 요약 발화</span>
-              <h3>배운 표현을 넣어 1~3분간 말해 보기</h3>
-              <p class="step-desc">
-                오늘 익힌 표현을 두세 개 섞어서 일상이나 읽은 내용을 소리 내어 말해 보세요. 마이크로 녹음하면 로컬 모델이 텍스트로 받아적습니다.
-              </p>
-            </div>
-            <button class="btn jump-btn" data-jump="speak">말하기 기록</button>
-          </div>
-
-          <div class="step-card">
-            <div class="step-body">
               <span class="step-num">04 · 복습 및 첨삭</span>
               <h3>Anki 카드 저장 및 첨삭용 텍스트 복사</h3>
               <p class="step-desc">
-                청크장은 Anki 파일(<code>.tsv</code>)로 만들어 복습하고, 말하기 기록은 텍스트로 묶어 외부 AI에 문장 교정을 맡길 수 있습니다.
+                청크장은 Anki 파일(<code>.tsv</code>)로 만들어 복습하고, 하루 기록은 하나로 묶어 외부 AI에 문장 교정을 요청할 수 있습니다.
               </p>
             </div>
             <button class="btn jump-btn" data-jump="export">내보내기</button>
@@ -121,48 +122,54 @@
             <span class="box-step-title">private/</span>
             <h3>로컬 전용 기록</h3>
             <p class="muted" style="font-size: 0.9rem; margin-bottom: 0">
-              녹음한 음성, 말하기 전사본, 진도 기록, 첨삭용 프롬프트, 제외 단어 목록(<code>blocklist.txt</code>)이 보관되며 Git에서 제외됩니다.
+              녹음한 음성, 말하기 전사본, 롤플레이 대화 로그, 진도 기록, 제외 단어 목록(<code>blocklist.txt</code>)이 보관되며 Git에서 제외됩니다.
             </p>
           </div>
         </div>
       </section>
 
-      <!-- 1. DECK VIEW (청크장: 기본 일상회화 + 내 추출 노트) -->
+      <!-- 1. DECK VIEW (청크장: 기본 3종 + 내 추출 노트) -->
       <section class="view-panel" id="view-deck">
         <div id="deck-list-pane">
           <h1>청크장</h1>
           <p class="page-lead">
-            기본 탑재된 일상회화 코스를 난이도에 맞춰 공부하거나, 직접 추출한 표현 노트를 열람합니다.
+            상황별 기본 청크장 3종을 난이도에 맞춰 공부하거나, 직접 추출한 표현 노트를 열람합니다.
           </p>
 
           <div class="deck-switcher" role="tablist">
             <button class="deck-tab active" data-deck="basic-conversation" id="tab-deck-basic">
               기본 일상회화
             </button>
+            <button class="deck-tab" data-deck="high-pressure-survival" id="tab-deck-survival">
+              긴급·트러블슈팅
+            </button>
+            <button class="deck-tab" data-deck="work-and-academic" id="tab-deck-work">
+              대학·실무 토론
+            </button>
             <button class="deck-tab" data-deck="my-notes" id="tab-deck-notes">
               내 추출 노트
             </button>
           </div>
 
-          <!-- A. 기본 일상회화 (난이도 · 기간 조절 가능) -->
+          <!-- A. 커리큘럼 청크장 (난이도 · 기간 조절 가능) -->
           <div id="curriculum-pane">
             <div class="pace-box">
               <div class="field-row" style="margin-bottom: 0.5rem; align-items: end">
                 <div>
                   <label class="field-label" for="pace-select">난이도 · 학습 기간 선택</label>
                   <select id="pace-select">
-                    <option value="easy">입문 · 여유 — 하루 3개 (10주 / 66일)</option>
-                    <option value="light">초급 · 완만 — 하루 5개 (6주 / 40일)</option>
-                    <option value="standard" selected>표준 · 기본 — 하루 7개 (4주 / 28일)</option>
-                    <option value="intensive">중급 · 집중 — 하루 10개 (3주 / 20일)</option>
-                    <option value="fast">고급 · 단기 — 하루 14개 (2주 / 14일)</option>
-                    <option value="sprint">복습 · 압축 — 하루 28개 (1주 / 7일)</option>
+                    <option value="easy">입문 · 여유 — 하루 3개</option>
+                    <option value="light">초급 · 완만 — 하루 5개</option>
+                    <option value="standard" selected>표준 · 기본 — 하루 7개 (상황 1개씩)</option>
+                    <option value="intensive">중급 · 집중 — 하루 10개</option>
+                    <option value="fast">고급 · 단기 — 하루 14개 (상황 2개씩)</option>
+                    <option value="sprint">복습 · 압축 — 하루 28개 (상황 4개씩)</option>
                     <option value="custom">직접 설정 (하루 개수 입력)</option>
                   </select>
                 </div>
                 <div id="custom-pace-wrap" style="display: none; max-width: 150px">
                   <label class="field-label" for="custom-daily-input">하루 개수 (1~40)</label>
-                  <input type="number" id="custom-daily-input" min="1" max="40" value="5" />
+                  <input type="number" id="custom-daily-input" min="1" max="40" value="7" />
                 </div>
                 <div style="max-width: 160px">
                   <label class="field-label" for="curr-week-filter">주차 보기</label>
@@ -195,12 +202,13 @@
           </div>
         </div>
 
-        <!-- 상세 학습 화면 (커리큘럼 일차 & 내 추출 노트 공용) -->
+        <!-- 상세 학습 화면 -->
         <article id="deck-detail-pane" style="display: none">
           <div class="util-bar spread">
             <button class="text-btn" id="back-to-list-btn">← 목록으로</button>
             <div class="util-bar" style="margin-bottom: 0">
               <button class="btn btn-primary" id="toggle-drill-btn">영어 가리기: 끔</button>
+              <button class="btn" id="launch-day-roleplay-btn">이 상황으로 롤플레이 →</button>
               <button class="btn" id="toggle-complete-btn" style="display: none">완료 표시</button>
               <button class="btn" id="toggle-raw-md-btn">.md 원문</button>
               <button class="text-btn quiet" id="delete-deck-btn">삭제</button>
@@ -247,7 +255,119 @@
         </article>
       </section>
 
-      <!-- 2. EXTRACT VIEW -->
+      <!-- 2. ROLEPLAY IMMERSION VIEW (실전 롤플레이) -->
+      <section class="view-panel" id="view-roleplay">
+        <h1>실전 롤플레이</h1>
+        <p class="page-lead">
+          로컬 LLM이 상황 속 원어민 상대방이 되어 말을 겁니다. 미션 표현을 써서 받아치고 턴마다 즉석 교정을 받으세요.
+        </p>
+        <div class="scope-line">
+          <span>대화 기록 저장: <code>private/roleplays/</code> (Git 제외 · 로컬에만 보관됨)</span>
+          <button class="text-btn quiet open-dir-btn" data-dir="roleplays">기록 폴더 열기</button>
+        </div>
+
+        <div id="rp-setup-box" class="flat-box">
+          <span class="box-step-title">시나리오 및 압박 강도 설정</span>
+          <div class="field-row">
+            <div>
+              <label class="field-label" for="rp-deck-select">상황 팩 선택</label>
+              <select id="rp-deck-select">
+                <option value="high-pressure-survival">긴급·트러블슈팅 (14상황)</option>
+                <option value="basic-conversation">기본 일상회화 (28상황)</option>
+                <option value="work-and-academic">대학·실무 토론 (14상황)</option>
+                <option value="custom">직접 상황 입력</option>
+              </select>
+            </div>
+            <div id="rp-scenario-wrap">
+              <label class="field-label" for="rp-scenario-select">세부 상황</label>
+              <select id="rp-scenario-select"></select>
+            </div>
+          </div>
+
+          <div id="rp-custom-wrap" style="display: none; margin-bottom: 0.85rem">
+            <label class="field-label" for="rp-custom-input">상황 설명 (한글 또는 영어)</label>
+            <input
+              type="text"
+              id="rp-custom-input"
+              placeholder="예: 공항 카운터에서 환승편을 놓쳤는데 직원이 내일 비행기만 남았다고 함"
+            />
+          </div>
+
+          <div class="field-row">
+            <div>
+              <label class="field-label" for="rp-pressure-select">압박 강도</label>
+              <select id="rp-pressure-select">
+                <option value="friendly">친절 · 워밍업</option>
+                <option value="realistic" selected>실전 · 일상 압박</option>
+                <option value="high_pressure">고압박 · CIA/FSI 훈련 (반박·돌발 변수)</option>
+              </select>
+            </div>
+            <div>
+              <label class="field-label" for="rp-turns-select">대화 턴 수</label>
+              <select id="rp-turns-select">
+                <option value="4">4턴 (짧은 스파링)</option>
+                <option value="6" selected>6턴 (표준)</option>
+                <option value="8">8턴 (집중)</option>
+              </select>
+            </div>
+            <div>
+              <label class="field-label" for="rp-engine-select">추론 엔진</label>
+              <select id="rp-engine-select">
+                <option value="auto">자동 (로컬 Qwen3 LLM)</option>
+                <option value="heuristic">빠른 오프라인 모드</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="util-bar" style="margin-bottom: 0">
+            <button class="btn btn-primary" id="rp-start-btn">롤플레이 시작</button>
+            <label class="mono muted" style="display: inline-flex; align-items: center; gap: 0.35rem; cursor: pointer">
+              <input type="checkbox" id="rp-autoplay-chk" checked style="width: auto" />
+              상대방 대사 자동 음성 재생
+            </label>
+          </div>
+        </div>
+
+        <div id="rp-status"></div>
+
+        <div id="rp-arena" style="display: none">
+          <div class="util-bar spread" style="margin-bottom: 0.4rem">
+            <div>
+              <strong id="rp-active-title"></strong>
+              <span class="mono muted" id="rp-turn-badge" style="margin-left: 0.5rem"></span>
+            </div>
+            <div class="util-bar" style="margin-bottom: 0">
+              <button class="btn" id="rp-save-log-btn">비공개 기록 저장</button>
+              <button class="text-btn quiet" id="rp-reset-btn">다른 상황 고르기</button>
+            </div>
+          </div>
+
+          <div class="mono muted" style="font-size: 0.78rem">
+            미션 표현 (마우스를 올리면 뜻 확인 · 발화에 포함되면 자동 체크됨):
+          </div>
+          <div class="mission-strip" id="rp-mission-strip"></div>
+
+          <div class="rp-feed" id="rp-feed"></div>
+
+          <div class="flat-box" id="rp-input-box" style="margin-bottom: 0">
+            <div class="util-bar" style="margin-bottom: 0.5rem">
+              <button class="btn btn-primary" id="rp-mic-start-btn">마이크로 대답하기</button>
+              <button class="btn" id="rp-mic-stop-btn" disabled>녹음 완료 · 전송</button>
+              <span class="mono muted" id="rp-mic-timer">00:00</span>
+            </div>
+            <div class="rp-input-row">
+              <input
+                type="text"
+                id="rp-text-input"
+                placeholder="조용한 곳에서는 영어로 직접 입력하고 Enter를 눌러 답할 수 있습니다."
+              />
+              <button class="btn" id="rp-send-text-btn">전송</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 3. EXTRACT VIEW -->
       <section class="view-panel" id="view-extract">
         <h1>청크 추가</h1>
         <p class="page-lead">
@@ -323,7 +443,7 @@
         </div>
       </section>
 
-      <!-- 3. SPEAK VIEW -->
+      <!-- 4. SPEAK VIEW -->
       <section class="view-panel" id="view-speak">
         <h1>말하기 기록</h1>
         <p class="page-lead">
@@ -381,7 +501,7 @@
         <ul class="post-list" id="transcript-list"></ul>
       </section>
 
-      <!-- 4. EXPORT VIEW -->
+      <!-- 5. EXPORT VIEW -->
       <section class="view-panel" id="view-export">
         <h1>내보내기</h1>
         <p class="page-lead">
@@ -392,11 +512,13 @@
           <span class="box-step-title">Anki 카드 (.tsv)</span>
           <h3>Anki 가져오기용 파일 만들기</h3>
           <p class="muted" style="font-size: 0.9rem">
-            생성된 <code>.tsv</code> 파일을 Anki의 <code>파일 → 가져오기</code>에서 선택하면 앞면(뜻·질문)과 뒷면(표현·예문)이 자동으로 등록됩니다.
+            생성된 <code>.tsv</code> 파일을 Anki의 <code>파일 → 가져오기</code>에서 선택하면 앞면(뜻·질문)과 뒷면(표현·예문·대화)이 자동으로 등록됩니다.
           </p>
           <div class="util-bar" style="margin-bottom: 0">
-            <select id="export-deck-select" style="width: 190px">
+            <select id="export-deck-select" style="width: 195px">
               <option value="basic-conversation">기본 일상회화</option>
+              <option value="high-pressure-survival">긴급·트러블슈팅</option>
+              <option value="work-and-academic">대학·실무 토론</option>
               <option value="my-notes">내 추출 노트</option>
               <option value="">전체 청크장</option>
             </select>
@@ -429,7 +551,7 @@
         </div>
       </section>
 
-      <!-- 5. SETTINGS & GUARD VIEW -->
+      <!-- 6. SETTINGS & GUARD VIEW -->
       <section class="view-panel" id="view-guard">
         <h1>설정</h1>
         <p class="page-lead">

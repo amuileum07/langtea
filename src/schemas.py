@@ -11,6 +11,13 @@ FindingSeverity = Literal["error", "warning"]
 FindingCategory = Literal["pii", "copyright", "blocklist", "schema", "path_leak"]
 
 DEFAULT_CURRICULUM_DECK = "basic-conversation"
+SURVIVAL_CURRICULUM_DECK = "high-pressure-survival"
+WORK_CURRICULUM_DECK = "work-and-academic"
+CURRICULUM_DECK_IDS: tuple[str, ...] = (
+    DEFAULT_CURRICULUM_DECK,
+    SURVIVAL_CURRICULUM_DECK,
+    WORK_CURRICULUM_DECK,
+)
 USER_NOTES_DECK = "my-notes"
 
 VALID_TRANSCRIPT_KINDS: tuple[TranscriptKind, ...] = (

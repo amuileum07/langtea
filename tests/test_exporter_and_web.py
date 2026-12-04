@@ -90,7 +90,8 @@ def test_web_studio_end_to_end_router(tmp_path: Path) -> None:
     home_html = home.body.decode("utf-8")
     assert "영어 표현 노트, LangTea" in home_html
     assert "1. 청크장" in home_html
-    assert "2. 청크 추가" in home_html
+    assert "2. 실전 롤플레이" in home_html
+    assert "3. 청크 추가" in home_html
     assert "공개 vs 비공개 완전 분리" not in home_html
 
     css = app.dispatch("GET", "/style.css")
@@ -234,3 +235,75 @@ def test_builtin_basic_conversation_curriculum_and_tts() -> None:
         )
         assert dlg_resp.status == 200
         assert dlg_resp.body[:4] == b"RIFF"
+
+
+def test_builtin_decks_and_roleplay_flow(tmp_path: Path) -> None:
+    cfg = AppConfig.load()
+    repo = StudyRepository(cfg.paths)
+
+    basic_docs = [doc for _, doc in repo.load_chunk_documents(deck="basic-conversation")]
+    surv_docs = [doc for _, doc in repo.load_chunk_documents(deck="high-pressure-survival")]
+    work_docs = [doc for _, doc in repo.load_chunk_documents(deck="work-and-academic")]
+    assert len(basic_docs) == 28
+    assert len(surv_docs) == 14
+    assert len(work_docs) == 14
+
+    all_chunks = [c for d in (*basic_docs, *surv_docs, *work_docs) for c in d.chunks]
+    assert len(all_chunks) == 392
+    assert len({c.chunk.lower() for c in all_chunks}) == 392
+    assert all(c.dialogue_a and c.dialogue_b for c in all_chunks)
+
+    from src.engines.roleplay import chunk_appears_in_speech
+
+    # Inflected verb + pronoun swap detection
+    assert chunk_appears_in_speech("freeze my card", "I immediately froze my debit card!")
+    assert chunk_appears_in_speech(
+        "take it off the bill", "Could you take that right off the bill?"
+    )
+    assert chunk_appears_in_speech("get sidetracked", "Sorry, I got sidetracked yesterday.")
+
+    # Roleplay router flow using isolated temp private storage
+    tmp_cfg = AppConfig.load(tmp_path)
+    tmp_app = StudioApp(tmp_cfg)
+    start_resp = tmp_app.dispatch(
+        "POST",
+        "/api/roleplay/start",
+        json.dumps(
+            {
+                "scenario_title": "Airport Baggage Delay",
+                "scenario_brief": "Suitcase did not arrive on carousel.",
+                "mission_chunks": [c.to_dict() for c in surv_docs[0].chunks[:3]],
+                "pressure": "high_pressure",
+                "max_turns": 4,
+                "engine": "heuristic",
+            }
+        ).encode("utf-8"),
+    )
+    assert start_resp.status == 200
+    session = json.loads(start_resp.body.decode("utf-8"))["session"]
+    assert len(session["turns"]) == 1
+
+    turn_resp = tmp_app.dispatch(
+        "POST",
+        "/api/roleplay/turn",
+        json.dumps(
+            {
+                "session_id": session["session_id"],
+                "text": "My suitcase is missing and I want to file a claim right now.",
+                "engine": "heuristic",
+            }
+        ).encode("utf-8"),
+    )
+    assert turn_resp.status == 200
+    updated = json.loads(turn_resp.body.decode("utf-8"))["session"]
+    assert updated["used_count"] >= 1
+    assert any(m["used"] for m in updated["mission_chunks"])
+
+    save_resp = tmp_app.dispatch(
+        "POST",
+        "/api/roleplay/save",
+        json.dumps({"session_id": session["session_id"]}).encode("utf-8"),
+    )
+    assert save_resp.status == 200
+    assert any(tmp_cfg.paths.roleplays_dir.glob("*.md"))
+    assert not any(tmp_cfg.paths.study_dir.rglob("*airport*"))

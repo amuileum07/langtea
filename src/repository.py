@@ -14,7 +14,7 @@ from src.parser import (
     render_transcript_markdown,
 )
 from src.schemas import (
-    DEFAULT_CURRICULUM_DECK,
+    CURRICULUM_DECK_IDS,
     USER_NOTES_DECK,
     ChunkDocument,
     GuardReport,
@@ -149,7 +149,9 @@ class StudyRepository:
 
         results.sort(
             key=lambda pair: (
-                0 if pair[1].deck == DEFAULT_CURRICULUM_DECK else 1,
+                CURRICULUM_DECK_IDS.index(pair[1].deck)
+                if pair[1].deck in CURRICULUM_DECK_IDS
+                else len(CURRICULUM_DECK_IDS),
                 pair[1].week,
                 pair[1].day if pair[1].day is not None else -1,
                 pair[1].date,
@@ -166,7 +168,7 @@ class StudyRepository:
             stat["notes"] += 1
             stat["chunks"] += len(doc.chunks)
 
-        deck_ids = list(dict.fromkeys([DEFAULT_CURRICULUM_DECK, USER_NOTES_DECK, *counts.keys()]))
+        deck_ids = list(dict.fromkeys([*CURRICULUM_DECK_IDS, USER_NOTES_DECK, *counts.keys()]))
         summaries: list[dict[str, object]] = []
         for d_id in deck_ids:
             meta = DECK_METADATA.get(
@@ -181,7 +183,7 @@ class StudyRepository:
                     "description": meta["description"],
                     "note_count": stat["notes"],
                     "chunk_count": stat["chunks"],
-                    "is_curriculum": d_id == DEFAULT_CURRICULUM_DECK,
+                    "is_curriculum": d_id in CURRICULUM_DECK_IDS,
                 }
             )
         return summaries
